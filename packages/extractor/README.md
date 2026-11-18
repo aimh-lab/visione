@@ -100,12 +100,18 @@ The exact native Ray command can be inspected without executing it:
 python cluster_admin.py print-start-command --node spark-02
 ```
 
-Finally, deploy from the head:
+Finally, deploy from the head. The default dashboard binding is local-only, so
+administrative dashboard commands on the head use `localhost`:
 
 ```bash
 python cluster_admin.py deploy
-serve status --address http://192.168.1.10:8265
+serve status --address http://localhost:8265
 ```
+
+Keep `cluster.dashboard_host: localhost` to prevent dashboard access from the
+cluster network. Set it to `0.0.0.0` only when remote dashboard access is
+required; then use the head node address for `serve status` and similar
+commands.
 
 Only the head runs the HTTP proxy. The head may also run models and is the
 default compute node in the single-node configuration. If a worker disappears,

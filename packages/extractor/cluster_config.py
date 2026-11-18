@@ -320,6 +320,14 @@ class ClusterSpec:
         return f"{self.head.address}:{self.ray_port}"
 
     def dashboard_address(self) -> str:
+        """Return a dashboard URL reachable from the head node.
+
+        A loopback-bound dashboard deliberately does not listen on the head
+        node's cluster address.  Administrative commands are run on the head,
+        so they must use its loopback interface in that configuration.
+        """
+        if self.dashboard_host.lower() in {"localhost", "127.0.0.1", "::1"}:
+            return f"http://localhost:{self.dashboard_port}"
         return f"http://{self.head.address}:{self.dashboard_port}"
 
     def summary(self) -> str:
