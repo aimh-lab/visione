@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
 
   nginx-video:
-    image: openresty/openresty:1.31-bullseye-fat
+    image: nginx:1.31.9
     container_name: nginx-video-server
     depends_on:
       media-resolver:
