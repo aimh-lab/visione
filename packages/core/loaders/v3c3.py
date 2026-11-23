@@ -1,15 +1,35 @@
 import glob
 import os
 
-from .v3c12 import V3C12Loader
+from .semantic_scenes import SemanticScenesLoader
+from .v3c_profile import V3CProfile
 
 
-class V3C3Loader(V3C12Loader):
+class V3C3Loader(V3CProfile, SemanticScenesLoader):
     """Load V3C3 metadata while retaining the V3C output contract."""
+
+    def __init__(
+        self,
+        name,
+        data_server_url,
+        v3c_root_folder,
+        video_root_folder=None,
+        extraction=None,
+        debug=False,
+    ):
+        super().__init__(
+            name=name,
+            data_server_url=data_server_url,
+            scenes_root_folder=v3c_root_folder,
+            frames_root_folder=v3c_root_folder,
+            video_root_folder=video_root_folder,
+            extraction=extraction,
+            debug=debug,
+        )
 
     def _get_scene_files(self):
         csv_folder = os.path.join(
-            self.v3c_root_folder,
+            self.scenes_root_folder,
             "output_data",
             "V3C3",
             "csv_VISIONE",
@@ -20,20 +40,23 @@ class V3C3Loader(V3C12Loader):
     def _format_shot_id(self, shot_id, pad_to):
         return str(int(shot_id))
 
+    # def _video_file_path(self, video_id):
+    #     path = os.path.join(
+    #         self.scenes_root_folder,
+    #         "raw-data",
+    #         "V3C3",
+    #         "videos",
+    #         str(video_id),
+    #         f"{video_id}.mp4",
+    #     )
+    #     return path if os.path.isfile(path) else None
+
     def _video_file_path(self, video_id):
-        path = os.path.join(
-            self.v3c_root_folder,
-            "raw-data",
-            "V3C3",
-            "videos",
-            str(video_id),
-            f"{video_id}.mp4",
-        )
-        return path if os.path.isfile(path) else None
+        return self._v3c_medium_video_path(video_id)
 
     def _image_file_path(self, video_id, shot_id, pad_to):
         path = os.path.join(
-            self.v3c_root_folder,
+            self.frames_root_folder,
             "output_data",
             "V3C3",
             "keyframes_VISIONE",
@@ -43,9 +66,6 @@ class V3C3Loader(V3C12Loader):
         return path if os.path.isfile(path) else None
 
     def _get_media_collection_name(self):
-        return "v3c"
-
-    def get_table_name(self):
         return "v3c"
 
 

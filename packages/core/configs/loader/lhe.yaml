@@ -1,0 +1,19 @@
+_target_: loaders.LHELoader
+name: lhe
+scenes_root_folder: "/data2/v3c-2026-data/lhe-detected-scenes"
+frames_root_folder: "/data2/v3c-2026-data/lhe-selected-frames"
+video_root_folder: "/data1/lhe-common-data/videos"
+
+extraction:
+  - model: "omni_embed_nemotron_3B"
+    modality: "video"  # LHE videos have no audio track
+  - model: "qwen_embedding_8B"
+    modality: "video"
+  - model: "qwen_embedding_8B"
+    modality: "image"
+  - model: "openclip_clip_vit_l_14"
+    modality: "image"
+  - model: "openclip_clip_vit_h_14"
+    modality: "image"
+  - model: "dinov2_base"
+    modality: "image"

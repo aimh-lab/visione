@@ -6,7 +6,7 @@ from langchain_classic.chains.query_constructor.schema import AttributeInfo
 from langchain_postgres.v2.engine import Column
 
 from .media import MediaResource
-from .qa_prompt import build_lsc_qa_system_prompt
+from .lsc import LSCLoader
 
 
 class LSC26Loader:
@@ -264,9 +264,8 @@ class LSC26Loader:
         self,
         max_images_per_call: int,
     ) -> str:
-        return build_lsc_qa_system_prompt(
-            attribute_info=self.get_attribute_info(),
-            max_images_per_call=max_images_per_call,
+        return LSCLoader.build_lifelog_qa_system_prompt(
+            self.get_attribute_info(), max_images_per_call
         )
 
 

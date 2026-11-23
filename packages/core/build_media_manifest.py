@@ -26,7 +26,7 @@ def _load_collection(loader_name, config_dir):
     return instantiate(config.loader, data_server_url=config.data.server_url)
 
 
-COLLECTIONS = ("lsc", "lsc26", "v3c")
+COLLECTIONS = ("lsc", "lsc26", "v3c", "mvk", "lhe")
 
 
 def _load_resource_groups(config_dir, collection_names=COLLECTIONS):

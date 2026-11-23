@@ -80,12 +80,12 @@ tool-choice parser and verify that a `tool_choice: "auto"` request returns
 structured tool calls. Run the opt-in backend smoke test described in
 `packages/core/tests/test_openai_backend_smoke.py` against the deployment.
 
-For V3C QA, `search_frames.k` is the ranked frame-pool size. Results are grouped
-by video, and the model chooses `frames_per_video` and `max_videos` for each
-call. `qa.grouped_frames_per_video` and `qa.max_grouped_videos` are hard caps;
-omitting a tool argument uses its cap. All selected frames are sent to the model
-for visual inspection. The V3C agent can also inspect a returned shot or a
-whole-video interval bounded by
+For V3C QA, `search_frames.k` is the ranked frame-pool size and
+`group_by_video` defaults to false, showing the first `max_images_per_call`
+ranked frames. The model enables grouping when it needs cross-video diversity
+and chooses `frames_per_video` and `max_videos`; `qa.grouped_frames_per_video`
+and `qa.max_grouped_videos` are hard caps. There is no trial-wide image budget.
+The V3C agent can also inspect a returned shot or a whole-video interval bounded by
 `qa.max_video_interval_seconds`. Media URLs come from the active loader's
 data-server configuration and must be reachable by the vLLM process.
 

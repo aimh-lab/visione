@@ -15,6 +15,18 @@ node_modules/
 # outputs
 output*
 
+# tests
+**/tests/
+
+# logs
+**/*.log
+
+# sqlite
+**/*.sqlite
+
+# AI tokens
+packages/core/tokens.txt
+
 visioneUI/.svelte-kit/ambient.d.ts
 visioneUI/.svelte-kit/non-ambient.d.ts
 visioneUI/.svelte-kit/tsconfig.json

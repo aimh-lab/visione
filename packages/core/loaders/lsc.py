@@ -7,7 +7,7 @@ from langchain_classic.chains.query_constructor.schema import AttributeInfo
 from langchain_postgres.v2.engine import Column
 
 from .media import MediaResource
-from .qa_prompt import build_lsc_qa_system_prompt
+from .qa_prompt import build_qa_system_prompt
 
 
 class LSCLoader:
@@ -289,13 +289,97 @@ class LSCLoader:
             for column in self.get_column_schema() if column.name in column_descriptions
         ]
 
+    # ---- QA prompt profile (shared with LSC26Loader) ----
+    _qa_collection_description = (
+        "The collection is a continuous first-person lifelog photo stream captured "
+        "throughout each day and enriched with temporal and location metadata."
+    )
+
+    _qa_filter_examples = """\
+**Full-text location search:**
+```json
+{"comparator": "fts", "attribute": "location", "value": "dublin"}
+```
+
+**Search by local calendar date:**
+```json
+{"operator": "and", "arguments": [
+  {"comparator": "eq", "attribute": "year", "value": 2019},
+  {"comparator": "eq", "attribute": "month", "value": 1},
+  {"comparator": "eq", "attribute": "day", "value": 10}
+]}
+```
+
+**Search an epoch range:**
+```json
+{"operator": "and", "arguments": [
+  {"comparator": "gt", "attribute": "epoch", "value": 1570000000},
+  {"comparator": "lt", "attribute": "epoch", "value": 1570003600}
+]}
+```
+
+**Retrieve one exact image (leave query empty):**
+```json
+{"comparator": "eq", "attribute": "image_name", "value": "20190110_101531_000.jpg"}
+```"""
+
+    _qa_analysis_examples = """\
+**Count unique days:**
+```python
+df = pd.DataFrame([r["metadata"] for r in data])
+days = df[["year", "month", "day"]].drop_duplicates()
+print(json.dumps({"unique_days": len(days), "days": days.values.tolist()}, default=str))
+```
+
+**Count distinct lifelog moments:**
+```python
+df = pd.DataFrame([r["metadata"] for r in data])
+moments = df.groupby("hour_id").size().reset_index(name="frames")
+print(json.dumps({"n_moments": len(moments), "moments": moments.to_dict(orient="records")}, default=str))
+```
+
+**Aggregate frames by day:**
+```python
+df = pd.DataFrame([r["metadata"] for r in data])
+df["date"] = pd.to_datetime(df[["year", "month", "day"]])
+per_day = df.groupby("date").size().reset_index(name="frames")
+per_day["date"] = per_day["date"].astype(str)
+print(json.dumps({"per_day": per_day.to_dict(orient="records")}, default=str))
+```"""
+
+    _qa_reasoning_strategies = """\
+1. Start with a broad semantic search using moderate k and one or two images.
+2. For what happened before or after a result, search an explicit epoch window around that result. Compute the numeric bounds before constructing the JSON filter.
+3. For counts or aggregation, retrieve a large result set and use ``search_and_analyze_frames`` rather than putting hundreds of records into the conversation.
+4. Treat frames with the same ``hour_id`` as the same approximate moment. An epoch gap below one hour often indicates the same broader event; contiguous days can belong to one multi-day event.
+5. Use several images to verify activities or objects that metadata alone cannot establish.
+6. Refine broad results with time, location, or other available metadata filters."""
+
+    _qa_collection_rules = """\
+- This is a continuous first-person lifelog photo stream. Nearby frames are often observations of the same real-world moment.
+- Use ``fts`` for natural-language location matching and ``eq`` for exact image identifiers or categorical/numeric values.
+- Before concluding that metadata cannot confirm a visual hypothesis, inspect images.
+- Do not infer activities from stereotypes or contextual bias; rely on visible evidence."""
+
+    @classmethod
+    def build_lifelog_qa_system_prompt(cls, attribute_info, max_images_per_call: int) -> str:
+        """Assemble the lifelog QA prompt for the given metadata catalog."""
+        return build_qa_system_prompt(
+            collection_description=cls._qa_collection_description,
+            attribute_info=attribute_info,
+            max_images_per_call=max_images_per_call,
+            filter_examples=cls._qa_filter_examples,
+            analysis_examples=cls._qa_analysis_examples,
+            reasoning_strategies=cls._qa_reasoning_strategies,
+            collection_rules=cls._qa_collection_rules,
+        )
+
     def get_qa_system_prompt(
         self,
         max_images_per_call: int,
     ) -> str:
-        return build_lsc_qa_system_prompt(
-            attribute_info=self.get_attribute_info(),
-            max_images_per_call=max_images_per_call,
+        return self.build_lifelog_qa_system_prompt(
+            self.get_attribute_info(), max_images_per_call
         )
 
 
