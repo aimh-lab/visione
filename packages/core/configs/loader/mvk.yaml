@@ -4,6 +4,15 @@ scenes_root_folder: "/data2/v3c-2026-data/mvk-detected-scenes"
 frames_root_folder: "/data2/v3c-2026-data/mvk-selected-frames"
 video_root_folder: "/data2/v3c-2026-data/raw-data/MVK/MarineVideoKit/videos"
 
+# Lower-quality renditions served at /<id>/video/<quality> (path templates).
+# The default /<id>/video serves the original quality.
+video_qualities:
+  medium: "/data1/mvk-common-data/resized-videos/medium/{video_id}-medium.mp4"
+  tiny: "/data1/mvk-common-data/resized-videos/tiny/{video_id}-tiny.mp4"
+# Lower-quality keyframes served at /<id>/image/<quality> (path templates with
+# {video_id}, {scene_number}, {shot_id}). None prepared for the current scenes yet.
+image_qualities: {}
+
 extraction:
   # - model: "omni_embed_nemotron_3B"
   #   modality: "video"

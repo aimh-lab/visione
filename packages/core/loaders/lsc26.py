@@ -260,6 +260,9 @@ class LSC26Loader:
             if column.name in column_descriptions
         ]
 
+    def get_collection_kind(self):
+        return "image"
+
     def get_qa_system_prompt(
         self,
         max_images_per_call: int,

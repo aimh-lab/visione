@@ -8,7 +8,7 @@ from langchain_core.documents import Document
 from langchain_postgres.v2.engine import Column
 from tqdm import tqdm
 
-from .media import MediaResource
+from .media import MediaResource, normalize_qualities
 from .qa_prompt import build_qa_system_prompt
 
 
@@ -96,13 +96,26 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
         video_root_folder=None,
         extraction=None,
         debug=False,
+        video_qualities=None,
+        image_qualities=None,
     ):
+        """
+        ``video_root_folder`` holds the original-quality videos.
+
+        ``video_qualities`` / ``image_qualities`` map a quality name (e.g.
+        ``medium``, ``low``) to a path template of a pre-built lower-quality
+        rendition. Video templates may use ``{video_id}``; image templates may
+        also use ``{scene_number}`` and ``{shot_id}`` (the scene number
+        formatted like the keyframe filename, see ``_format_shot_id``).
+        """
         self.name = name
         self.debug = debug
         self.data_server_url = data_server_url
         self.scenes_root_folder = scenes_root_folder
         self.frames_root_folder = frames_root_folder
         self.video_root_folder = video_root_folder
+        self.video_qualities = normalize_qualities(video_qualities)
+        self.image_qualities = normalize_qualities(image_qualities)
         self.extraction = extraction or []
         self.metadata_df = self._generate_metadata()
 
@@ -118,6 +131,7 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
         return self.name
 
     def _video_file_path(self, video_id):
+        """Path of the original-quality video, or None if unavailable."""
         if not self.video_root_folder:
             return None
         path = os.path.join(self.video_root_folder, f"{video_id}.mp4")
@@ -131,6 +145,33 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
             f"{video_id}-{formatted_shot_id}.jpg",
         )
         return path if os.path.isfile(path) else None
+
+    def _video_quality_file_path(self, video_id, quality):
+        """Path of a lower-quality video rendition, or None if unavailable."""
+        template = self.video_qualities[quality]
+        path = template.format(video_id=video_id)
+        return path if os.path.isfile(path) else None
+
+    def _image_quality_file_path(self, video_id, shot_id, pad_to, quality):
+        """Path of a lower-quality keyframe (thumbnail), or None if unavailable."""
+        template = self.image_qualities[quality]
+        path = template.format(
+            video_id=video_id,
+            scene_number=shot_id,
+            shot_id=self._format_shot_id(shot_id, pad_to),
+        )
+        return path if os.path.isfile(path) else None
+
+    def get_video_qualities(self):
+        """Video qualities available besides the original."""
+        return list(getattr(self, "video_qualities", {}))
+
+    def get_image_qualities(self):
+        """Image qualities available besides the original."""
+        return list(getattr(self, "image_qualities", {}))
+
+    def get_collection_kind(self):
+        return "video"
 
     def get_table_name(self):
         return self.name
@@ -208,9 +249,23 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
         id_str,
         what="image",
         tpad=1.5,
+        quality=None,
     ):
+        """URL of a collection element; ``quality`` selects a lower-quality
+        rendition (e.g. ``medium``/``low``) instead of the original."""
         collection = self._get_media_collection_name()
         url = f"{self.data_server_url}/{collection}/{id_str}/{what}"
+        if quality is not None:
+            available = {
+                "video": self.get_video_qualities,
+                "image": self.get_image_qualities,
+            }.get(what, list)()
+            if quality not in available:
+                raise ValueError(
+                    f"Quality {quality!r} is not available for {what!r} "
+                    f"(available: {available})"
+                )
+            url = f"{url}/{quality}"
         _, separator, shot_id = str(id_str).rpartition("_")
         if what != "video" or not separator or not shot_id.isdigit() or tpad is None:
             return url
@@ -227,6 +282,7 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
             for video_id in metadata_df["video_id"].unique()
         }
         for video_id, video_path in video_paths.items():
+            # Shot videos share this file_key, so they inherit these variants.
             yield MediaResource(
                 collection=collection,
                 resource_id=video_id,
@@ -234,6 +290,10 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
                 file_key=f"{collection}:video:{video_id}",
                 file_path=video_path,
                 media_kind="video",
+                variant_paths=tuple(
+                    (quality, self._video_quality_file_path(video_id, quality))
+                    for quality in self.get_video_qualities()
+                ),
             )
 
         for record in metadata_df.itertuples(index=False):
@@ -250,17 +310,24 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
                 start_seconds=float(record.start_time_seconds),
                 end_seconds=float(record.end_time_seconds),
             )
+            scene_number = int(record.scene_number)
+            pad_to = int(record.pad_to)
             yield MediaResource(
                 collection=collection,
                 resource_id=resource_id,
                 element_type="image",
                 file_key=f"{collection}:image:{resource_id}",
-                file_path=self._image_file_path(
-                    video_id,
-                    int(record.scene_number),
-                    int(record.pad_to),
-                ),
+                file_path=self._image_file_path(video_id, scene_number, pad_to),
                 media_kind="image",
+                variant_paths=tuple(
+                    (
+                        quality,
+                        self._image_quality_file_path(
+                            video_id, scene_number, pad_to, quality
+                        ),
+                    )
+                    for quality in self.get_image_qualities()
+                ),
             )
 
     def get_media_resource_count(self, metadata_df=None):

@@ -11,10 +11,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
-from loaders.media import MediaResource
+from loaders.media import MediaResource, validate_quality_name
 
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
+# Version 1 lacks file_variants; update_manifest migrates it in place.
+SUPPORTED_SCHEMA_VERSIONS = {"1", SCHEMA_VERSION}
 
 
 class InvalidVideoBoundsError(ValueError):
@@ -37,6 +39,15 @@ def _validate_resource(resource: MediaResource) -> None:
             raise ValueError(f"Media path must be absolute: {resource.file_path!r}")
         if "\x00" in resource.file_path:
             raise ValueError("Media path contains a null byte")
+    qualities = [quality for quality, _ in resource.variant_paths]
+    if len(set(qualities)) != len(qualities):
+        raise ValueError(f"Duplicate variant qualities: {qualities!r}")
+    for quality, variant_path in resource.variant_paths:
+        validate_quality_name(quality)
+        if variant_path is not None and (
+            not os.path.isabs(variant_path) or "\x00" in variant_path
+        ):
+            raise ValueError(f"Invalid variant path: {variant_path!r}")
     bounds = (resource.start_seconds, resource.end_seconds)
     if any(value is not None for value in bounds):
         if resource.media_kind != "video" or any(value is None for value in bounds):
@@ -100,6 +111,32 @@ def _create_schema(connection: sqlite3.Connection) -> None:
             SELECT RAISE(ABORT, 'conflicting file key');
         END;
         """
+    )
+    _create_variants_table(connection)
+
+
+def _create_variants_table(connection: sqlite3.Connection) -> None:
+    """Lower-quality renditions of a file, served at /<id>/<type>/<quality>."""
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS file_variants (
+            file_key TEXT NOT NULL REFERENCES files(file_key),
+            quality TEXT NOT NULL,
+            path TEXT NOT NULL,
+            PRIMARY KEY (file_key, quality)
+        ) WITHOUT ROWID;
+        """
+    )
+
+
+def _delete_orphaned_files(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "DELETE FROM file_variants WHERE NOT EXISTS ("
+        "SELECT 1 FROM resources WHERE resources.file_key = file_variants.file_key)"
+    )
+    connection.execute(
+        "DELETE FROM files WHERE NOT EXISTS ("
+        "SELECT 1 FROM resources WHERE resources.file_key = files.file_key)"
     )
 
 
@@ -209,6 +246,32 @@ def _insert_resources(
                 ) from exc
             available[counter_key] += 1
             collection_types.add((resource.collection, resource.element_type))
+            for quality, variant_path in resource.variant_paths:
+                variant_type = f"{resource.element_type}/{quality}"
+                variant_key = f"{resource.collection}:{variant_type}"
+                if variant_path is None or not os.path.isfile(variant_path):
+                    missing[variant_key] += 1
+                    if issue_reporter is not None:
+                        issue_reporter(
+                            {
+                                "status": "ignored",
+                                "reason": "missing_variant",
+                                "collection": resource.collection,
+                                "resource_id": resource.resource_id,
+                                "element_type": resource.element_type,
+                                "quality": quality,
+                                "file_key": resource.file_key,
+                                "file_path": variant_path,
+                            }
+                        )
+                    continue
+                connection.execute(
+                    "INSERT OR IGNORE INTO file_variants(file_key, quality, path) "
+                    "VALUES (?, ?, ?)",
+                    (resource.file_key, quality, variant_path),
+                )
+                available[variant_key] += 1
+                collection_types.add((resource.collection, variant_type))
     return available, missing, collection_types
 
 
@@ -334,8 +397,10 @@ def update_manifest(
         metadata = dict(
             connection.execute("SELECT key, value FROM manifest_metadata")
         )
-        if metadata.get("schema_version") != SCHEMA_VERSION:
+        if metadata.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError("Unsupported or missing media manifest schema")
+        # Upgrade version 1 in place; _store_metadata records the new version.
+        _create_variants_table(connection)
 
         # Version 1 manifests created before this index was introduced need it
         # for orphan cleanup. Without it, the correlated lookup below becomes
@@ -358,10 +423,7 @@ def update_manifest(
             f"DELETE FROM collection_types WHERE collection IN ({placeholders})",
             selected,
         )
-        connection.execute(
-            "DELETE FROM files WHERE NOT EXISTS ("
-            "SELECT 1 FROM resources WHERE resources.file_key = files.file_key)"
-        )
+        _delete_orphaned_files(connection)
 
         if status_reporter is not None:
             status_reporter("Building media manifest")
@@ -378,10 +440,7 @@ def update_manifest(
         )
         if status_reporter is not None:
             status_reporter("Removing orphaned file records")
-        connection.execute(
-            "DELETE FROM files WHERE NOT EXISTS ("
-            "SELECT 1 FROM resources WHERE resources.file_key = files.file_key)"
-        )
+        _delete_orphaned_files(connection)
 
         available = Counter(json.loads(metadata.get("available_counts", "{}")))
         missing = Counter(json.loads(metadata.get("missing_counts", "{}")))

@@ -80,7 +80,7 @@ print(json.dumps({"n_sites": int(per_site.size), "videos_per_site": per_site.to_
         parsed = metadata_df["video_id"].astype(str).str.extract(_VIDEO_ID_PATTERN)
         metadata_df["dive_site"] = parsed["dive_site"]
         metadata_df["dive_session"] = parsed["dive_session"]
-        year = parsed["year"].fillna(parsed["year_only"])
+        year = parsed["year"].where(parsed["year"].notna(), parsed["year_only"])
         month = parsed["month"].str.lower().map(_MONTHS)
         # Object dtype with None so missing values become real NULLs downstream.
         metadata_df["recording_year"] = year.astype("Int64").astype(object).where(year.notna(), None)

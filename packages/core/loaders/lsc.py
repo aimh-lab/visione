@@ -374,6 +374,9 @@ print(json.dumps({"per_day": per_day.to_dict(orient="records")}, default=str))
             collection_rules=cls._qa_collection_rules,
         )
 
+    def get_collection_kind(self):
+        return "image"
+
     def get_qa_system_prompt(
         self,
         max_images_per_call: int,

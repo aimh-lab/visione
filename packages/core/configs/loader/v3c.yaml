@@ -4,6 +4,17 @@ v3c12_root_folder: "/data1/v3c-collection/selected-frames"
 v3c12_video_root_folder: "/data1/v3c-common-data"
 v3c3_root_folder: "/data2/v3c-2026-data"
 
+# Lower-quality renditions served at /<id>/video/<quality> (path templates).
+# The default /<id>/video serves the original quality.
+video_qualities:
+  medium: "/data1/v3c-common-data/resized-videos/medium/{video_id}-medium.mp4"
+  tiny: "/data1/v3c-common-data/resized-videos/tiny/{video_id}-tiny.mp4"
+# Lower-quality keyframes served at /<id>/image/<quality>.
+v3c12_image_qualities:
+  # Thumbnails matching the V3C1+2 keyframes; {shot_id} is the padded scene number.
+  tiny: "/data1/v3c-collection/thumbnails/{video_id}/{video_id}-{shot_id}.jpg"
+v3c3_image_qualities: {}  # no V3C3 thumbnails prepared yet
+
 extraction:
   # - model: "omni_embed_nemotron_3B"
   #   modality: "video"

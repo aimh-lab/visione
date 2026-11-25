@@ -12,6 +12,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 
 
+# Manifest schema "2" adds file_variants (lower-quality renditions); "1" has none.
+SUPPORTED_SCHEMA_VERSIONS = {"1", "2"}
+
+
 class ManifestResolver:
     def __init__(self, manifest_path: str, allowed_roots: tuple[str, ...]):
         self.manifest_path = str(Path(manifest_path).resolve())
@@ -19,8 +23,15 @@ class ManifestResolver:
         self._local = threading.local()
         connection = self._connect()
         metadata = dict(connection.execute("SELECT key, value FROM manifest_metadata"))
-        if metadata.get("schema_version") != "1":
+        if metadata.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             raise RuntimeError("Unsupported or missing media manifest schema")
+        self.has_variants = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'file_variants'"
+            ).fetchone()
+            is not None
+        )
         connection.close()
         self.metadata = metadata
 
@@ -83,13 +94,29 @@ class ManifestResolver:
         tpad=None,
         start=None,
         end=None,
+        quality=None,
     ):
-        row = self._connection().execute(
-            "SELECT f.path, f.media_kind, r.start_seconds, r.end_seconds "
-            "FROM resources AS r JOIN files AS f USING(file_key) "
-            "WHERE r.collection = ? AND r.resource_id = ? AND r.element_type = ?",
-            (collection, resource_id, element_type),
-        ).fetchone()
+        if quality is None:
+            row = self._connection().execute(
+                "SELECT f.path, f.media_kind, r.start_seconds, r.end_seconds "
+                "FROM resources AS r JOIN files AS f USING(file_key) "
+                "WHERE r.collection = ? AND r.resource_id = ? AND r.element_type = ?",
+                (collection, resource_id, element_type),
+            ).fetchone()
+        elif not self.has_variants:
+            row = None
+        else:
+            # A lower-quality rendition of the same file: same media kind and,
+            # for shots, the same time bounds as the original.
+            row = self._connection().execute(
+                "SELECT v.path, f.media_kind, r.start_seconds, r.end_seconds "
+                "FROM resources AS r "
+                "JOIN files AS f USING(file_key) "
+                "JOIN file_variants AS v USING(file_key) "
+                "WHERE r.collection = ? AND r.resource_id = ? "
+                "AND r.element_type = ? AND v.quality = ?",
+                (collection, resource_id, element_type, quality),
+            ).fetchone()
         if row is None:
             return None
 
@@ -169,10 +196,12 @@ def create_app(manifest_path=None, allowed_roots=None):
     application = FastAPI()
 
     @application.get("/resolve/{collection}/{resource_id}/{element_type}")
+    @application.get("/resolve/{collection}/{resource_id}/{element_type}/{quality}")
     def resolve(
         collection: str,
         resource_id: str,
         element_type: str,
+        quality: str | None = None,
         tpad: str | None = None,
         start: str | None = None,
         end: str | None = None,
@@ -185,6 +214,7 @@ def create_app(manifest_path=None, allowed_roots=None):
                 tpad=tpad,
                 start=start,
                 end=end,
+                quality=quality,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -16,6 +16,8 @@ class V3C12Loader(V3CProfile, SemanticScenesLoader):
         video_root_folder=None,
         extraction=None,
         debug=False,
+        video_qualities=None,
+        image_qualities=None,
     ):
         super().__init__(
             name=name,
@@ -25,6 +27,8 @@ class V3C12Loader(V3CProfile, SemanticScenesLoader):
             video_root_folder=video_root_folder,
             extraction=extraction,
             debug=debug,
+            video_qualities=video_qualities,
+            image_qualities=image_qualities,
         )
 
     def _get_scene_files(self):
@@ -32,4 +36,4 @@ class V3C12Loader(V3CProfile, SemanticScenesLoader):
         return glob.glob(pattern, recursive=True)
 
     def _video_file_path(self, video_id):
-        return self._v3c_medium_video_path(video_id)
+        return self._v3c_original_video_path(video_id)

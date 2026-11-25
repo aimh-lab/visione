@@ -40,16 +40,17 @@ class V3CProfile:
     def get_table_name(self):
         return "v3c"
 
-    def _v3c_medium_video_path(self, video_id):
-        """Path of the resized (medium) V3C video, or None if unavailable."""
+    def _v3c_original_video_path(self, video_id):
+        """Path of the original-quality V3C video, or None if unavailable.
+
+        Originals live flat in ``<video_root>/videos``. Those not stored as MP4
+        (mov, m4v, avi, mpe) have an MP4 conversion in
+        ``<video_root>/videos-converted-to-mp4``, which nginx can serve.
+        """
         if not self.video_root_folder:
             return None
         candidates = [
-            os.path.join(self.video_root_folder, "resized-videos", "medium", f"{video_id}-medium.mp4"),
-            # os.path.join(
-            #     self.video_root_folder,
-            #     "videos-converted-to-mp4",
-            #     f"{video_id}.mp4",
-            # ),
+            os.path.join(self.video_root_folder, "videos", f"{video_id}.mp4"),
+            os.path.join(self.video_root_folder, "videos-converted-to-mp4", f"{video_id}.mp4"),
         ]
         return next((path for path in candidates if os.path.isfile(path)), None)

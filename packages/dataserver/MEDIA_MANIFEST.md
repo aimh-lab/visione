@@ -10,7 +10,7 @@ cd packages/core
 .venv/bin/python build_media_manifest.py
 ```
 
-The command loads `lsc`, `lsc26`, and the combined `v3c` loader, writes a
+The command loads `lsc`, `lsc26`, the combined `v3c`, `mvk`, and `lhe` loaders, writes a
 temporary database, validates it, and atomically replaces
 `../dataserver/nginx/generated/media.sqlite`. Missing files are reported and
 their endpoints are omitted.
@@ -42,7 +42,7 @@ Each run writes a JSON Lines problem log next to the database as `media.log`.
 It includes ignored missing files, invalid video bounds, the final summary, and
 failure tracebacks. Use `--log /path/to/build.log` to choose another location.
 
-Canonical V3C URLs are:
+Canonical V3C URLs (original quality) are:
 
 ```text
 /v3c/19826/video
@@ -62,3 +62,41 @@ while shots continue to their selected shot end. Explicit ranges may extend
 beyond the shot into adjacent shots. When combined with `tpad`, relative
 offsets use the padded shot start as their origin. Providing `end` without
 `start`, or providing an invalid range, returns HTTP 400.
+
+## Quality levels
+
+`/<collection>/<id>/video` and `/<collection>/<id>/image` serve the original
+quality. Pre-built lower-quality renditions are served by appending the quality
+name:
+
+```text
+/v3c/04567/video/medium
+/v3c/04567_12/video/tiny?tpad=1.5
+/v3c/20929_238/image/tiny
+```
+
+Shot bounds, `tpad`, `start`, and `end` work exactly as for the original
+(renditions keep the original duration). A quality that is not available for
+the requested element returns HTTP 404.
+
+Renditions are configured per loader (`packages/core/configs/loader/*.yaml`) as
+quality name to path template, and recorded in the manifest's `file_variants`
+table (manifest schema version 2):
+
+```yaml
+video_qualities:
+  medium: "/data1/v3c-common-data/resized-videos/medium/{video_id}-medium.mp4"
+  tiny: "/data1/v3c-common-data/resized-videos/tiny/{video_id}-tiny.mp4"
+image_qualities:   # also accepts {scene_number} and {shot_id} (padded like the keyframe)
+  tiny: "/data1/v3c-collection/thumbnails/{video_id}/{video_id}-{shot_id}.jpg"
+```
+
+Missing renditions are logged as `missing_variant` in `media.log` and counted
+under `<collection>:<type>/<quality>`. `/discovery` keeps its
+`{collection: [element types]}` shape and lists each available quality as an
+extra element type, e.g. `{"v3c": ["image", "image/tiny", "video", "video/medium",
+"video/tiny"]}`. A selective `--collection` update upgrades a version 1
+manifest in place.
+
+New media roots must also be mounted read-only into the nginx container under
+`/media` (see `nginx/docker-compose.yaml`).
