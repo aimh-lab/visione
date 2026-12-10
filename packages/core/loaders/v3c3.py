@@ -34,8 +34,6 @@ class V3C3Loader(V3CProfile, SemanticScenesLoader):
     def _get_scene_files(self):
         csv_folder = os.path.join(
             self.scenes_root_folder,
-            "output_data",
-            "V3C3",
             "csv_VISIONE",
         )
         five_digit_filename = "".join(["[0-9]"] * 5) + ".csv"
@@ -61,8 +59,6 @@ class V3C3Loader(V3CProfile, SemanticScenesLoader):
     def _image_file_path(self, video_id, shot_id, pad_to):
         path = os.path.join(
             self.frames_root_folder,
-            "output_data",
-            "V3C3",
             "keyframes_VISIONE",
             str(video_id),
             f"{video_id}_{int(shot_id)}.jpg",

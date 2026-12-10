@@ -121,7 +121,7 @@ print(json.dumps({"per_video": counts.to_dict(orient="records")}, default=str))
 
     # ---- Layout hooks ----
     def _get_scene_files(self):
-        pattern = os.path.join(self.scenes_root_folder, "*", "*-scenes-semantic.csv")
+        pattern = os.path.join(self.scenes_root_folder, "*", "*-scenes*.csv")
         return sorted(glob.glob(pattern))
 
     def _format_shot_id(self, shot_id, pad_to):

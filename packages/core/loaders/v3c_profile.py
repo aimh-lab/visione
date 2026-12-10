@@ -50,7 +50,7 @@ class V3CProfile:
         if not self.video_root_folder:
             return None
         candidates = [
-            os.path.join(self.video_root_folder, "videos", f"{video_id}.mp4"),
-            os.path.join(self.video_root_folder, "videos-converted-to-mp4", f"{video_id}.mp4"),
+            os.path.join(self.video_root_folder, f"{video_id}.mp4"),
+            os.path.join(self.video_root_folder, "..", "videos-converted-to-mp4", f"{video_id}.mp4"),
         ]
         return next((path for path in candidates if os.path.isfile(path)), None)
