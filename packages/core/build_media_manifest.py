@@ -8,6 +8,7 @@ from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 from tqdm import tqdm
 
+from loaders.media import validate_quality_name
 from media_manifest import build_manifest, update_manifest
 
 
@@ -68,11 +69,21 @@ def main():
         help="Update only this collection in an existing manifest; repeatable",
     )
     parser.add_argument(
+        "--video-fallback-quality",
+        metavar="QUALITY",
+        help="Use this configured video rendition when the original is missing",
+    )
+    parser.add_argument(
         "--log",
         type=Path,
         help="Problem log path (default: replace the output suffix with .log)",
     )
     args = parser.parse_args()
+    if args.video_fallback_quality is not None:
+        try:
+            validate_quality_name(args.video_fallback_quality)
+        except ValueError as exc:
+            parser.error(f"--video-fallback-quality: {exc}")
 
     selected = (
         tuple(dict.fromkeys(args.collections))
@@ -109,6 +120,7 @@ def main():
                         selected,
                         issue_reporter=report,
                         status_reporter=progress_bar.set_description,
+                        video_fallback_quality=args.video_fallback_quality,
                     )
                 else:
                     summary = build_manifest(
@@ -116,6 +128,7 @@ def main():
                         tracked_groups,
                         issue_reporter=report,
                         status_reporter=progress_bar.set_description,
+                        video_fallback_quality=args.video_fallback_quality,
                     )
         except BaseException as exc:
             report(

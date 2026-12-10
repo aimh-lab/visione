@@ -5,11 +5,12 @@ aiohttp
 tqdm
 langchain-postgres==0.0.16
 pandas
-hydra-core==1.3.2
+hydra-core==1.4.0rc3
 fastapi
 uvicorn
 langchain-openai
 langchain-ollama
+langchain-classic
 langgraph==1.1.10
 lark>=1.1.5
 scikit-learn==1.5.1

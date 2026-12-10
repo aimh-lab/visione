@@ -146,11 +146,15 @@ def _insert_resources(
     progress,
     allowed_collections=None,
     issue_reporter=None,
+    video_fallback_quality=None,
 ):
+    if video_fallback_quality is not None:
+        validate_quality_name(video_fallback_quality)
     available = Counter()
     missing = Counter()
     collection_types = set()
     reported_missing_files = set()
+    video_fallback_paths = {}
     last_file = None
     processed = 0
     for group_name, resources in resource_groups:
@@ -186,7 +190,38 @@ def _insert_resources(
                         }
                     )
                 continue
-            if resource.file_path is None or not os.path.isfile(resource.file_path):
+            file_path = resource.file_path
+            if file_path is None or not os.path.isfile(file_path):
+                file_path = None
+                if video_fallback_quality is not None and resource.media_kind == "video":
+                    fallback_key = (resource.collection, resource.file_key)
+                    fallback_path = dict(resource.variant_paths).get(
+                        video_fallback_quality
+                    )
+                    if fallback_path is not None and os.path.isfile(fallback_path):
+                        if (
+                            issue_reporter is not None
+                            and fallback_key not in video_fallback_paths
+                        ):
+                            issue_reporter(
+                                {
+                                    "status": "fallback",
+                                    "reason": "missing_original_video",
+                                    "collection": resource.collection,
+                                    "resource_id": resource.resource_id,
+                                    "element_type": resource.element_type,
+                                    "file_key": resource.file_key,
+                                    "original_file_path": resource.file_path,
+                                    "quality": video_fallback_quality,
+                                    "file_path": fallback_path,
+                                }
+                            )
+                        video_fallback_paths[fallback_key] = fallback_path
+                        file_path = fallback_path
+                    else:
+                        # The whole-video resource provides variants before its shots.
+                        file_path = video_fallback_paths.get(fallback_key)
+            if file_path is None:
                 missing[counter_key] += 1
                 missing_file = (
                     resource.file_key,
@@ -213,7 +248,7 @@ def _insert_resources(
                 continue
             current_file = (
                 resource.file_key,
-                resource.file_path,
+                file_path,
                 resource.media_kind,
             )
             if current_file != last_file:
@@ -308,6 +343,8 @@ def build_manifest(
     allowed_collections: set[str] | None = None,
     issue_reporter: Callable[[dict], None] | None = None,
     status_reporter: Callable[[str], None] | None = None,
+    *,
+    video_fallback_quality: str | None = None,
 ) -> dict:
     destination = Path(output_path).resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -326,6 +363,7 @@ def build_manifest(
             progress,
             allowed_collections=allowed_collections,
             issue_reporter=issue_reporter,
+            video_fallback_quality=video_fallback_quality,
         )
 
         generated_at = datetime.now(timezone.utc).isoformat()
@@ -365,6 +403,8 @@ def update_manifest(
     progress: Callable[[int], None] | None = None,
     issue_reporter: Callable[[dict], None] | None = None,
     status_reporter: Callable[[str], None] | None = None,
+    *,
+    video_fallback_quality: str | None = None,
 ) -> dict:
     destination = Path(output_path).resolve()
     selected = tuple(dict.fromkeys(collections))
@@ -380,6 +420,7 @@ def update_manifest(
             allowed_collections=set(selected),
             issue_reporter=issue_reporter,
             status_reporter=status_reporter,
+            video_fallback_quality=video_fallback_quality,
         )
         summary["updated_collections"] = list(selected)
         return summary
@@ -433,6 +474,7 @@ def update_manifest(
             progress,
             allowed_collections=set(selected),
             issue_reporter=issue_reporter,
+            video_fallback_quality=video_fallback_quality,
         )
         connection.executemany(
             "INSERT INTO collection_types(collection, element_type) VALUES (?, ?)",

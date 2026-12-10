@@ -38,6 +38,21 @@ to rebuild the complete manifest. If the manifest does not exist, a selective
 command creates it with only the selected collection or collections; later
 selective commands can add or refresh the others.
 
+To serve a configured rendition when the original video is missing, pass
+`--video-fallback-quality` with its quality name. For example, from
+`packages/core`:
+
+```bash
+.venv/bin/python build_media_manifest.py --collection v3c --video-fallback-quality medium
+```
+
+The flag works for full builds and selective updates. Originals take precedence
+when available. Otherwise, the selected rendition serves both the default
+`/video` URL and its own quality URL, for whole videos and shots. Other
+available renditions keep their quality URLs. If the selected rendition is also
+missing, the video is omitted. Fallbacks are logged once per source video as
+`missing_original_video`.
+
 Each run writes a JSON Lines problem log next to the database as `media.log`.
 It includes ignored missing files, invalid video bounds, the final summary, and
 failure tracebacks. Use `--log /path/to/build.log` to choose another location.
@@ -66,8 +81,8 @@ offsets use the padded shot start as their origin. Providing `end` without
 ## Quality levels
 
 `/<collection>/<id>/video` and `/<collection>/<id>/image` serve the original
-quality. Pre-built lower-quality renditions are served by appending the quality
-name:
+quality by default. Pre-built lower-quality renditions are served by appending
+the quality name:
 
 ```text
 /v3c/04567/video/medium
