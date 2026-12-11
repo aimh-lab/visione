@@ -19,6 +19,10 @@
   export let challengeType = DEFAULT_DRES_CHALLENGE_TYPE;
   export let evaluationOptions = [];
   export let selectedEvaluationId = '';
+  /** Name of the selected DRES evaluation ('' when none or not loaded yet). */
+  export let evaluationLabel = '';
+  /** '' | 'missing' | 'ok' | 'pending' | 'unavailable' (see +page dresEvaluationStatus). */
+  export let evaluationStatus = '';
   export let loadingEvaluationOptions = false;
   export let pinnedSummaries = [];
   export let pinnedImages = [];
@@ -103,6 +107,14 @@
   };
 
   const summaryKey = (item) => `${String(item?.scope || 'hour').trim()}::${String(item?.videoId || '').trim()}::${String(item?.highlightImgId || '').trim()}`;
+  // Submitting needs an evaluation DRES knows: otherwise the challenge button warns.
+  $: evaluationWarning = evaluationStatus === 'missing' ? 'no evaluation'
+    : evaluationStatus === 'unavailable' ? 'evaluation unavailable' : '';
+  $: evaluationText = evaluationStatus === 'ok' ? String(evaluationLabel || '').trim() : '';
+  $: challengeTitle = `Challenge: ${challengeType}` + (
+    evaluationStatus === 'missing' ? ' - no DRES evaluation selected: submissions will fail'
+    : evaluationStatus === 'unavailable' ? ' - the selected DRES evaluation is not available (DRES unreachable or evaluation ended): submissions will fail'
+    : evaluationText ? ` - evaluation: ${evaluationText}` : '');
   $: pinnedCount = (pinnedSummaries?.length || 0) + (pinnedImages?.length || 0);
   $: hasTabs = Array.isArray(tabs) && tabs.length > 0;
   $: sortOptions = normalizeGroupByOptions(runtimeProfile);
@@ -128,20 +140,43 @@
 <svelte:window on:click={handleClickOutside} />
 
 <div class="w-full bg-gradient-to-b from-gray-100 to-gray-200 border-b border-gray-300 shadow-sm">
-  <div class="main-toolbar-shell w-full px-4 flex items-end justify-between relative">
-    <!-- Left: challenge setup and tabs, after the logo (absolute in AdaptiveTabLayout, left-12, about 141px wide) -->
-    <div class="main-toolbar-left ml-[11.5rem] flex items-end gap-2 min-w-0">
-      <!-- Chosen at the start of a challenge: task type / evaluation and collection -->
+  <!-- Fixed height (40px + 1px border = the 41px +page reserves): every control is 32px high (h-8),
+       centred, with 4px above and below -->
+  <div class="main-toolbar-shell w-full h-10 px-4 flex items-center justify-between relative">
+    <!-- Left: challenge setup and tabs, after the logo (absolute in AdaptiveTabLayout, left-3, about 141px wide) -->
+    <div class="main-toolbar-left ml-[9.25rem] flex items-center gap-2 min-w-0">
+      <!-- Chosen at the start of a challenge: collection, then task type / evaluation -->
       <div class="main-toolbar-setup flex items-center gap-2 flex-shrink-0">
+        <ApiServiceSelect
+          services={apiServices}
+          active={activeApiService}
+          defaultUrl={defaultApiServiceUrl}
+          align="left"
+          on:select={(e) => dispatch('selectApiService', e.detail)}
+        />
+
         <div class="relative challenge-dropdown-container ui-challenge-control" data-dres-enabled={dresEnabled ? 'true' : 'false'} data-tour="challenge">
           <button
             on:click|stopPropagation={toggleChallengeDropdown}
-            class="ui-toolbar-btn ui-toolbar-sort flex items-center space-x-2 px-3 py-1.5 rounded-lg shadow-sm hover:shadow-md transition-all"
-            title="Challenge type"
-            aria-label="Challenge type"
+            class="ui-toolbar-btn ui-toolbar-sort h-8 flex items-center space-x-2 px-3 rounded-lg border shadow-sm hover:shadow-md transition-all {evaluationWarning ? 'ring-2 ring-inset ring-amber-400' : ''}"
+            title={challengeTitle}
+            aria-label="Challenge"
           >
-            <span class="text-[11px] uppercase tracking-wide text-gray-500 font-semibold">Challenge</span>
+            <!-- Challenge icon (trophy); the word "Challenge" heads the open menu -->
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+              <path d="M4 22h16"/>
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+            </svg>
             <span class="text-xs font-semibold text-gray-800">{challengeType}</span>
+            {#if evaluationWarning}
+              <span class="text-xs font-semibold text-amber-400 whitespace-nowrap">· {evaluationWarning}</span>
+            {:else if evaluationText}
+              <span class="text-xs text-gray-500 max-w-[12rem] truncate">· {evaluationText}</span>
+            {/if}
             <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-gray-500 transition-transform {isChallengeDropdownOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="6 9 12 15 18 9"/>
             </svg>
@@ -149,6 +184,7 @@
 
           {#if isChallengeDropdownOpen}
             <div class="ui-sort-dropdown-menu absolute left-0 top-full mt-2 w-72 rounded-lg shadow-xl border py-1 z-50" data-tour-part="challenge">
+              <div class="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Challenge</div>
               {#each challengeOptions as option}
                 <button
                   on:click={() => setChallengeType(option)}
@@ -196,14 +232,6 @@
             </div>
           {/if}
         </div>
-
-        <ApiServiceSelect
-          services={apiServices}
-          active={activeApiService}
-          defaultUrl={defaultApiServiceUrl}
-          align="left"
-          on:select={(e) => dispatch('selectApiService', e.detail)}
-        />
       </div>
       {#if hasTabs}
         <div class="ui-main-tab-strip flex items-end space-x-1 p-1 rounded-t-xl border border-gray-300 bg-gray-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
@@ -242,20 +270,137 @@
       {/if}
     </div>
 
-    <!-- Right side: controls -->
+    <!-- Right side, from the content outwards: results view | pinned items | window layout and settings -->
     <div class="main-toolbar-right flex items-center space-x-3 pb-0 flex-shrink-0">
+      {#if showViewModeRadios}
+        <div class="flex items-center space-x-2">
+        <div class="relative group-dropdown-container" data-tour="view-mode">
+          <button
+            on:click|stopPropagation={() => isGroupDropdownOpen = !isGroupDropdownOpen}
+            class="ui-toolbar-btn ui-toolbar-sort h-8 flex items-center space-x-2 px-3 bg-white rounded-lg border border-gray-300 shadow-sm hover:border-blue-400 hover:shadow-md transition-all"
+            title={`Results layout: ${currentSort.label}${availableSortModeOptions.length > 1 ? ` - order: ${currentSortMode.label}` : ''}`}
+            aria-label="Results layout and order"
+          >
+            <!-- Same look as the collection and challenge menus: icon, value, arrow -->
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              {@html currentSort.icon}
+            </svg>
+            <span class="text-xs font-semibold text-gray-800 whitespace-nowrap">{currentSort.label}</span>
+            {#if availableSortModeOptions.length > 1}
+              <span class="text-xs text-gray-500 whitespace-nowrap">· {currentSortMode.label}</span>
+            {/if}
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-gray-500 transition-transform {isGroupDropdownOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+
+          {#if isGroupDropdownOpen}
+            <div class="ui-sort-dropdown-menu absolute right-0 top-full mt-2 w-64 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-50" data-tour-part="view-mode">
+              <div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Results Layout</div>
+              {#each sortOptions as option}
+                <button
+                  on:click={() => setMode(option.value)}
+                  class="ui-sort-option w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-blue-50 transition-colors
+                         {viewMode === option.value ? 'bg-blue-50 ui-sort-option-active' : ''}"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 mt-0.5 flex-shrink-0 {viewMode === option.value ? 'text-blue-600' : 'text-gray-500'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    {@html option.icon}
+                  </svg>
+                  <div class="flex-1 text-left">
+                    <div class="text-sm font-medium {viewMode === option.value ? 'text-blue-700' : 'text-gray-800'}">
+                      {option.label}
+                    </div>
+                    <div class="text-xs text-gray-500 mt-0.5">
+                      {option.description}
+                    </div>
+                  </div>
+                  {#if viewMode === option.value}
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                  {/if}
+                </button>
+              {/each}
+
+              {#if availableSortModeOptions.length > 1}
+                <div class="my-1 border-t border-gray-200"></div>
+                <div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Order</div>
+                {#each availableSortModeOptions as option}
+                  <button
+                    on:click={() => setSortMode(option.value)}
+                    class="ui-sort-option w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-blue-50 transition-colors
+                           {sortMode === option.value ? 'bg-blue-50 ui-sort-option-active' : ''}"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 mt-0.5 flex-shrink-0 {sortMode === option.value ? 'text-blue-600' : 'text-gray-500'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      {@html option.icon}
+                    </svg>
+                    <div class="flex-1 text-left">
+                      <div class="text-sm font-medium {sortMode === option.value ? 'text-blue-700' : 'text-gray-800'}">{option.label}</div>
+                      <div class="text-xs text-gray-500 mt-0.5">{option.description}</div>
+                    </div>
+                    {#if sortMode === option.value}
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                    {/if}
+                  </button>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+        </div>
+        </div>
+      {/if}
+
+      <!-- Image size controls -->
+      {#if showImageSizeControls}
+        <div class="flex items-center space-x-2">
+          <!-- Compact: thumbnail size is adjusted now and then -->
+          <div class="inline-flex items-center" title="Thumbnail size">
+            <button
+              type="button"
+              class="ui-toolbar-btn w-8 h-8 rounded-l-lg border border-gray-300 bg-white text-gray-700 hover:bg-blue-50 hover:border-blue-400 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-sm transition-all inline-flex items-center justify-center"
+              on:click={() => adjustKeyframeSize(-10)}
+              aria-label="Decrease thumbnail size"
+              title="Decrease thumbnail size"
+              disabled={keyframeSize <= 80}
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M5 12h14"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="ui-toolbar-btn w-8 h-8 -ml-px rounded-r-lg border border-gray-300 bg-white text-gray-700 hover:bg-blue-50 hover:border-blue-400 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-sm transition-all inline-flex items-center justify-center"
+              on:click={() => adjustKeyframeSize(10)}
+              aria-label="Increase thumbnail size"
+              title="Increase thumbnail size"
+              disabled={keyframeSize >= 400}
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      <div class="self-center h-6 w-px bg-gray-400/60" role="separator" aria-hidden="true"></div>
+
       <div class="relative pinned-dropdown-container">
         <button
           type="button"
           aria-label="Pinned items"
           title="Pinned items"
-          class="ui-toolbar-btn ui-toolbar-settings p-2 rounded-lg bg-white/60 hover:bg-white border border-gray-300 hover:border-blue-400 transition-all shadow-sm hover:shadow-md relative"
+          class="ui-toolbar-btn ui-toolbar-settings w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/60 hover:bg-white border border-gray-300 hover:border-blue-400 transition-all shadow-sm hover:shadow-md relative"
           on:click|stopPropagation={() => isPinnedDropdownOpen = !isPinnedDropdownOpen}
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 5a3 3 0 0 1 6 0c0 1.37-.72 2.58-1.8 3.26l1.55 3.24h-5.5l1.55-3.24A3.93 3.93 0 0 1 9 5Z"/>
-            <path d="M12 11.5v7.5"/>
-            <path d="M10 15.5h4"/>
+            <!-- Push pin (thumbtack), tilted as if stuck in a board -->
+            <g transform="rotate(45 12 12)">
+              <path d="M12 17v5"/>
+              <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
+            </g>
           </svg>
           {#if pinnedCount > 0}
             <span class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] leading-4 text-center font-semibold">{Math.min(pinnedCount, 99)}</span>
@@ -343,135 +488,11 @@
         {/if}
       </div>
 
-      {#if showViewModeRadios}
-        <div class="flex items-center space-x-2">
-        <div class="relative group-dropdown-container" data-tour="view-mode">
-          <button
-            on:click|stopPropagation={() => isGroupDropdownOpen = !isGroupDropdownOpen}
-            class="ui-toolbar-btn ui-toolbar-sort flex items-center space-x-2 px-3 py-1.5 bg-white rounded-lg border border-gray-300 shadow-sm hover:border-blue-400 hover:shadow-md transition-all"
-            title="Results layout and order"
-            aria-label="Results layout and order"
-          >
-            <span
-              class="ui-toolbar-sort-chip inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-              title={`Layout: ${currentSort.label}`}
-              aria-label={`Layout: ${currentSort.label}`}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                {@html currentSort.icon}
-              </svg>
-              {currentSort.label}
-            </span>
-            {#if availableSortModeOptions.length > 1}
-              <span
-                class="ui-toolbar-sort-chip inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                title={`Order: ${currentSortMode.label}`}
-                aria-label={`Order: ${currentSortMode.label}`}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  {@html currentSortMode.icon}
-                </svg>
-                {currentSortMode.label}
-              </span>
-            {/if}
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-gray-500 transition-transform {isGroupDropdownOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
-          </button>
-
-          {#if isGroupDropdownOpen}
-            <div class="ui-sort-dropdown-menu absolute right-0 top-full mt-2 w-64 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-50" data-tour-part="view-mode">
-              <div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Results Layout</div>
-              {#each sortOptions as option}
-                <button
-                  on:click={() => setMode(option.value)}
-                  class="ui-sort-option w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-blue-50 transition-colors
-                         {viewMode === option.value ? 'bg-blue-50 ui-sort-option-active' : ''}"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 mt-0.5 flex-shrink-0 {viewMode === option.value ? 'text-blue-600' : 'text-gray-500'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    {@html option.icon}
-                  </svg>
-                  <div class="flex-1 text-left">
-                    <div class="text-sm font-medium {viewMode === option.value ? 'text-blue-700' : 'text-gray-800'}">
-                      {option.label}
-                    </div>
-                    <div class="text-xs text-gray-500 mt-0.5">
-                      {option.description}
-                    </div>
-                  </div>
-                  {#if viewMode === option.value}
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                  {/if}
-                </button>
-              {/each}
-
-              {#if availableSortModeOptions.length > 1}
-                <div class="my-1 border-t border-gray-200"></div>
-                <div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Order</div>
-                {#each availableSortModeOptions as option}
-                  <button
-                    on:click={() => setSortMode(option.value)}
-                    class="ui-sort-option w-full flex items-start space-x-3 px-3 py-2.5 hover:bg-blue-50 transition-colors
-                           {sortMode === option.value ? 'bg-blue-50 ui-sort-option-active' : ''}"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 mt-0.5 flex-shrink-0 {sortMode === option.value ? 'text-blue-600' : 'text-gray-500'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      {@html option.icon}
-                    </svg>
-                    <div class="flex-1 text-left">
-                      <div class="text-sm font-medium {sortMode === option.value ? 'text-blue-700' : 'text-gray-800'}">{option.label}</div>
-                      <div class="text-xs text-gray-500 mt-0.5">{option.description}</div>
-                    </div>
-                    {#if sortMode === option.value}
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <polyline points="20 6 9 17 4 12"/>
-                      </svg>
-                    {/if}
-                  </button>
-                {/each}
-              {/if}
-            </div>
-          {/if}
-        </div>
-        </div>
-      {/if}
-
-      <!-- Image size controls -->
-      {#if showImageSizeControls}
-        <div class="flex items-center space-x-2">
-          <div class="flex items-center gap-1.5 mr-3" title="Thumbnail size">
-            <button
-              type="button"
-              class="ui-toolbar-btn w-9 h-9 rounded-full border border-gray-300 bg-white font-extrabold leading-none text-gray-700 hover:bg-blue-50 hover:border-blue-400 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-sm transition-all inline-flex items-center justify-center"
-              on:click={() => adjustKeyframeSize(-10)}
-              aria-label="Decrease thumbnail size"
-              title="Decrease thumbnail size"
-              disabled={keyframeSize <= 80}
-            >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                <path d="M5 12h14"/>
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="ui-toolbar-btn w-9 h-9 rounded-full border border-gray-300 bg-white font-extrabold leading-none text-gray-700 hover:bg-blue-50 hover:border-blue-400 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-sm transition-all inline-flex items-center justify-center"
-              on:click={() => adjustKeyframeSize(10)}
-              aria-label="Increase thumbnail size"
-              title="Increase thumbnail size"
-              disabled={keyframeSize >= 400}
-            >
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-      {/if}
+      <div class="self-center h-6 w-px bg-gray-400/60" role="separator" aria-hidden="true"></div>
 
       <!-- Sidebar LEFT toggle -->
       <button
-        class="ui-toolbar-btn ui-toolbar-sidebar ui-left-sidebar-toggle p-2 rounded-lg transition-all duration-200 border shadow-sm
+        class="ui-toolbar-btn ui-toolbar-sidebar ui-left-sidebar-toggle w-8 h-8 inline-flex items-center justify-center rounded-lg transition-all duration-200 border shadow-sm
                {isSidebarOpen 
                  ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' 
                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}"
@@ -481,12 +502,14 @@
       >
         <svg 
           xmlns="http://www.w3.org/2000/svg" 
-          class="w-5 h-5 {isSidebarOpen ? '' : 'rotate-180'}" 
+          class="w-5 h-5" 
           viewBox="0 0 24 24" 
           fill="none" 
           stroke="currentColor" 
           stroke-width="2"
         >
+          <!-- Panel on the left, filled while the sidebar is open -->
+          {#if isSidebarOpen}<rect x="3" y="3" width="6" height="18" rx="2" fill="currentColor" fill-opacity="0.35" stroke="none"/>{/if}
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
           <line x1="9" y1="3" x2="9" y2="21"/>
         </svg>
@@ -494,7 +517,7 @@
 
       <!-- Sidebar RIGHT toggle -->
       <button
-        class="ui-toolbar-btn ui-toolbar-sidebar ui-right-sidebar-toggle p-2 rounded-lg transition-all duration-200 border shadow-sm
+        class="ui-toolbar-btn ui-toolbar-sidebar ui-right-sidebar-toggle w-8 h-8 inline-flex items-center justify-center rounded-lg transition-all duration-200 border shadow-sm
                {isSidebarRightOpen 
                  ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' 
                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}"
@@ -504,12 +527,14 @@
       >
         <svg 
           xmlns="http://www.w3.org/2000/svg" 
-          class="w-5 h-5 {isSidebarRightOpen ? 'rotate-180' : ''}" 
+          class="w-5 h-5" 
           viewBox="0 0 24 24" 
           fill="none" 
           stroke="currentColor" 
           stroke-width="2"
         >
+          <!-- Panel on the right, filled while the sidebar is open -->
+          {#if isSidebarRightOpen}<rect x="15" y="3" width="6" height="18" rx="2" fill="currentColor" fill-opacity="0.35" stroke="none"/>{/if}
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
           <line x1="15" y1="3" x2="15" y2="21"/>
         </svg>
@@ -520,7 +545,7 @@
         type="button"
         aria-label="Settings"
         title="Settings"
-        class="ui-toolbar-btn ui-toolbar-settings p-2 rounded-lg bg-white/60 hover:bg-white border border-gray-300 hover:border-blue-400 transition-all shadow-sm hover:shadow-md"
+        class="ui-toolbar-btn ui-toolbar-settings w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white/60 hover:bg-white border border-gray-300 hover:border-blue-400 transition-all shadow-sm hover:shadow-md"
         on:click={() => dispatch('openSettings')}
       >
         <svg xmlns="http://www.w3.org/2000/svg" 

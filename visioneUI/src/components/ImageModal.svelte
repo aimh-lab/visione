@@ -407,9 +407,11 @@
             disabled={!image?.imgId}
           >
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 5a3 3 0 0 1 6 0c0 1.37-.72 2.58-1.8 3.26l1.55 3.24h-5.5l1.55-3.24A3.93 3.93 0 0 1 9 5Z"/>
-              <path d="M12 11.5v7.5"/>
-              <path d="M10 15.5h4"/>
+              <!-- Push pin (thumbtack), tilted as if stuck in a board -->
+              <g transform="rotate(45 12 12)">
+                <path d="M12 17v5"/>
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
+              </g>
             </svg>
           </button>
 

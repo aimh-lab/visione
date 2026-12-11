@@ -322,6 +322,8 @@
   let selectedDresEvaluationLabel = '';
   let dresEvaluationLoadKey = '';
   let isLoadingDresEvaluationOptions = false;
+  // Set once a load of the DRES evaluations ended (with or without success).
+  let dresEvaluationLoadAttempted = false;
   let dresEvaluationRefreshTimer = null;
   let isQaAnswerModalOpen = false;
   let qaAnswerContext = { imgId: '', source: '', title: '' };
@@ -362,7 +364,16 @@
     const selectedId = getSelectedDresEvaluationIdForChallenge($uiStore.dresEvaluationIdByChallenge, challengeType);
     const match = dresEvaluationOptions.find((item) => item.id === selectedId);
     selectedDresEvaluationLabel = String(match?.displayName || match?.name || '').trim();
+    // For the challenge button: '' (DRES off), 'missing' (none selected), 'ok',
+    // 'pending' (evaluations still loading) or 'unavailable' (the saved one is
+    // not among those DRES returned, or DRES could not be reached).
+    dresEvaluationStatus = !$uiStore.dresEnabled ? ''
+      : !selectedId ? 'missing'
+      : selectedDresEvaluationLabel ? 'ok'
+      : (isLoadingDresEvaluationOptions || !dresEvaluationLoadAttempted) ? 'pending'
+      : 'unavailable';
   }
+  let dresEvaluationStatus = '';
   $: {
     const safeViewMode = resolveViewMode($uiStore.viewMode, runtimeProfile);
     if (safeViewMode !== $uiStore.viewMode) {
@@ -1470,6 +1481,7 @@
       console.warn('[DRES] Unable to load evaluations', error);
     } finally {
       isLoadingDresEvaluationOptions = false;
+      dresEvaluationLoadAttempted = true;
     }
   }
 
@@ -3236,6 +3248,8 @@ function handleViewSubmitted() {
   challengeType={$uiStore.dresChallengeType}
   evaluationOptions={dresEvaluationOptions}
   selectedEvaluationId={getSelectedDresEvaluationIdForChallenge($uiStore.dresEvaluationIdByChallenge, $uiStore.dresChallengeType)}
+  evaluationLabel={selectedDresEvaluationLabel}
+  evaluationStatus={dresEvaluationStatus}
   loadingEvaluationOptions={isLoadingDresEvaluationOptions}
   {pinnedVideoSummaries}
   {pinnedImages}
@@ -3264,7 +3278,7 @@ function handleViewSubmitted() {
 >
   <div
     class="views-wrapper w-full overflow-x-hidden"
-    style="height: {$tabsPosition === 'top' ? `calc(100vh - 39px - ${STATUS_BAR_HEIGHT_PX}px)` : `calc(100vh - ${STATUS_BAR_HEIGHT_PX}px)`};"
+    style="height: {$tabsPosition === 'top' ? `calc(100vh - 41px - ${STATUS_BAR_HEIGHT_PX}px)` : `calc(100vh - ${STATUS_BAR_HEIGHT_PX}px)`};"
   >
     {#if $uiStore.layoutTab === "View1"}
       <SearchView
@@ -3446,6 +3460,10 @@ function handleViewSubmitted() {
     dresEnabled={$uiStore.dresEnabled}
     dresUsername={$uiStore.dresUsername}
     dresEvaluationLabel={selectedDresEvaluationLabel}
+    dresEvaluationStatus={dresEvaluationStatus}
+    collectionName={loadedApiService.name}
+    collectionUrl={loadedApiService.url || VISIONE_SERVICES_URL}
+    collectionDataset={activeCollectionName}
     onViewSubmitted={handleViewSubmitted}
     onViewRF={handleViewRF}
   />

@@ -3,6 +3,7 @@
   import { focusTrap } from "../utils/ui";
   import ModelMultiSelect from "./ModelMultiSelect.svelte";
   import { APP_SETTINGS_DEFAULTS as D } from "../config/appDefaults.js";
+  import { tabsPosition } from "../stores/tabsPosition.js";
   import { DRES_CHALLENGE_TYPES } from "../config/dresConfig.js";
   import { MIN_QUERY_RESULT_K, MAX_QUERY_RESULT_K, MIN_TEMPORAL_WINDOW_SECONDS, MAX_TEMPORAL_WINDOW_SECONDS, MIN_TEMPORAL_CANDIDATE_K, MAX_TEMPORAL_CANDIDATE_K } from "../config/searchLimits.js";
   import { VISIONE_SERVICES_URL, VISIONE_BASE_URL } from "$lib/urlConfig.js";
@@ -535,6 +536,20 @@
                 <option value="default">Default</option>
                 <option value="dark">Dark</option>
                 <option value="light">Light</option>
+              </select>
+            </div>
+
+            <div class="flex items-center justify-between py-2">
+              <label for="settings-toolbar-position" class="ui-settings-label text-sm font-medium text-gray-700">Toolbar position</label>
+              <select
+                id="settings-toolbar-position"
+                class="ui-settings-input ui-settings-select w-36 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white text-gray-900"
+                value={$tabsPosition}
+                on:change={(e) => tabsPosition.set(e.currentTarget.value)}
+              >
+                <option value="top">Top</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
               </select>
             </div>
 

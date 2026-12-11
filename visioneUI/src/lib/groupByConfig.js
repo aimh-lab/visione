@@ -3,7 +3,7 @@ import { warnFallback } from './fallbackWarn.js';
 const ICONS = {
   rank: `<line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="19" y2="17"/>`,
   relevance: `<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8L12 3.5z"/>`,
-  video: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
+  video: `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/>`,
   date: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`,
   timeAsc: `<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>`,
   timeDesc: `<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>`,

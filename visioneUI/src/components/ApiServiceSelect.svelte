@@ -43,7 +43,7 @@
   <div class="relative api-service-dropdown-container">
     <button
       on:click|stopPropagation={() => (open = !open)}
-      class="ui-toolbar-btn ui-toolbar-sort flex items-center {placement === 'top' ? 'space-x-2 px-3 py-1.5' : 'p-1.5 border border-gray-300 hover:border-blue-400'} rounded-lg shadow-sm hover:shadow-md transition-all"
+      class="ui-toolbar-btn ui-toolbar-sort flex items-center {placement === 'top' ? 'h-8 space-x-2 px-3 border' : 'w-8 h-8 justify-center border border-gray-300 hover:border-blue-400'} rounded-lg shadow-sm hover:shadow-md transition-all"
       title={`Collection: ${active}${activeUrl ? ` (${activeUrl})` : ''}`}
       aria-label="Collection"
       aria-expanded={open}
