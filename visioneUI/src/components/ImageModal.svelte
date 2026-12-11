@@ -6,6 +6,7 @@
   import { formatImageDisplayTitle } from "$lib/titleFormatting.js";
   import { resolveVideoId } from "$lib/videoIdentity.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
+  import { createModalFullscreen } from "$lib/modalFullscreen.js";
   
   export let isOpen = false;
   export let image = null;
@@ -24,6 +25,12 @@
   const next = () => dispatch("next");
   const zoomIn = (e) => { e?.stopPropagation(); dispatch("adjustScale", { delta: 10 }); };
   const zoomOut = (e) => { e?.stopPropagation(); dispatch("adjustScale", { delta: -10 }); };
+
+  // Full screen is temporary: it is not saved to settings.
+  let isMaximized = false;
+  const fullscreen = createModalFullscreen((value) => { isMaximized = value; });
+  const toggleFullscreen = (e) => { e?.stopPropagation(); fullscreen.toggle(); };
+  $: if (!isOpen) fullscreen.exit();
 
   // Action handlers
   const handleSubmit = (e) => { e?.stopPropagation(); dispatch("submit", { img: image }); };
@@ -51,7 +58,7 @@
   }
 
   function startDrag(event) {
-    if (!isDragHandleTarget(event.target)) return;
+    if (isMaximized || !isDragHandleTarget(event.target)) return;
     dragPointerId = event.pointerId;
     dragStartX = event.clientX;
     dragStartY = event.clientY;
@@ -84,7 +91,8 @@
   $: shellHeightPx = Math.max(430, Math.round(safeModalScale + 260));
   $: modalWidth = `min(98vw, ${shellWidthPx}px)`;
   $: modalHeight = `min(96vh, ${shellHeightPx}px)`;
-  $: previewHeight = `${safeModalScale}px`;
+  // Full screen: the header, the action bar and the padding take about 260px, as in shellHeightPx.
+  $: previewHeight = isMaximized ? "calc(100vh - 260px)" : `${safeModalScale}px`;
   $: overlayZClass = layer === "dialog" ? "z-[var(--z-dialog-overlay)]" : "z-[var(--z-modal-overlay)]";
   $: contentZClass = layer === "dialog" ? "z-[var(--z-dialog-content)]" : "z-[var(--z-modal-content)]";
 
@@ -344,9 +352,11 @@
   }
 </script>
 
+<svelte:document on:fullscreenchange={fullscreen.handleFullscreenChange} />
+
 {#if isOpen}
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div use:focusTrap class={`fixed inset-0 ${overlayZClass} flex items-start justify-center pt-10`}>
+  <div use:focusTrap class={`fixed inset-0 ${overlayZClass} flex items-start justify-center ${isMaximized ? '' : 'pt-10'}`}>
     <!-- Backdrop -->
     <button
       type="button"
@@ -357,12 +367,14 @@
 
     <!-- Modal -->
     <div
-      class={`ui-image-modal relative ${contentZClass} bg-white rounded-xl shadow-2xl w-full overflow-hidden flex flex-col`}
-      style="width: {modalWidth}; height: {modalHeight}; transform: translate({dragOffsetX}px, {dragOffsetY}px);"
+      class={`ui-image-modal relative ${contentZClass} bg-white shadow-2xl w-full overflow-hidden flex flex-col ${isMaximized ? '' : 'rounded-xl'}`}
+      style={isMaximized
+        ? "width: 100vw; height: 100vh;"
+        : `width: ${modalWidth}; height: ${modalHeight}; transform: translate(${dragOffsetX}px, ${dragOffsetY}px);`}
     >
       <!-- Header -->
       <div
-        class="flex justify-between items-center border-b border-gray-200 px-6 py-4 bg-gradient-to-b from-gray-50 to-white cursor-move select-none touch-none"
+        class="flex justify-between items-center border-b border-gray-200 px-6 py-4 bg-gradient-to-b from-gray-50 to-white select-none touch-none {isMaximized ? '' : 'cursor-move'}"
         on:pointerdown={startDrag}
         on:pointermove={moveDrag}
         on:pointerup={endDrag}
@@ -376,11 +388,12 @@
           <button
             type="button"
             on:click={zoomOut}
-            class="ui-image-modal-btn w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 transition-colors"
-            title="Decrease image size"
+            class="ui-image-modal-btn inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={isMaximized ? "Exit full screen to change the size" : "Decrease image size"}
             aria-label="Decrease image size"
+            disabled={isMaximized}
           >
-            <svg class="w-4 h-4 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
               <path d="M5 12h14"/>
             </svg>
           </button>
@@ -388,12 +401,30 @@
           <button
             type="button"
             on:click={zoomIn}
-            class="ui-image-modal-btn w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 transition-colors"
-            title="Increase image size"
+            class="ui-image-modal-btn inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={isMaximized ? "Exit full screen to change the size" : "Increase image size"}
             aria-label="Increase image size"
+            disabled={isMaximized}
           >
-            <svg class="w-4 h-4 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
               <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            on:click={toggleFullscreen}
+            class="ui-image-modal-btn inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 transition-colors"
+            title={isMaximized ? "Exit full screen (Esc)" : "Full screen"}
+            aria-label={isMaximized ? "Exit full screen" : "Full screen"}
+            aria-pressed={isMaximized}
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              {#if isMaximized}
+                <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>
+              {:else}
+                <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>
+              {/if}
             </svg>
           </button>
 
@@ -415,10 +446,12 @@
             </svg>
           </button>
 
-          <button 
-            on:click={close} 
-            class="ui-image-modal-close-btn p-1.5 rounded-md text-white shadow-md transition-all hover:scale-105 active:scale-95"
-            aria-label="Close (ESC)"
+          <button
+            type="button"
+            on:click={close}
+            class="ui-image-modal-close-btn inline-flex items-center justify-center w-8 h-8 rounded-md text-white shadow-md transition-all hover:scale-105 active:scale-95"
+            title="Close (Esc)"
+            aria-label="Close (Esc)"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <path d="M18 6L6 18M6 6l12 12"/>

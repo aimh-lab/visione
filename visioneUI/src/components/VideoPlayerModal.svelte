@@ -5,6 +5,7 @@
   import { toasts } from "../stores/toastStore.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
   import { safeLoadJSON, safeSaveJSON } from "../stores/persistentState.js";
+  import { createModalFullscreen } from "$lib/modalFullscreen.js";
 
   const VOLUME_STORAGE_KEY = "visione-video-volume";
 
@@ -114,13 +115,33 @@
   let dragBaseX = 0;
   let dragBaseY = 0;
 
+  // −/+ change the shared "Slideshow / video size" setting, like the slideshow.
+  function zoomIn(event?: Event) {
+    event?.stopPropagation();
+    dispatch("adjustScale", { delta: 10 });
+  }
+
+  function zoomOut(event?: Event) {
+    event?.stopPropagation();
+    dispatch("adjustScale", { delta: -10 });
+  }
+
+  // Full screen is temporary: it is not saved to settings.
+  let isMaximized = false;
+  const fullscreen = createModalFullscreen((value: boolean) => { isMaximized = value; });
+  function toggleFullscreen(event?: Event) {
+    event?.stopPropagation();
+    fullscreen.toggle();
+  }
+  $: if (!isOpen) fullscreen.exit();
+
   function isDragHandleTarget(target: EventTarget | null) {
     const el = target as HTMLElement | null;
     return !el?.closest?.("button, input, select, textarea, a, [role='button']");
   }
 
   function startDrag(event: PointerEvent) {
-    if (!isDragHandleTarget(event.target)) return;
+    if (isMaximized || !isDragHandleTarget(event.target)) return;
     dragPointerId = event.pointerId;
     dragStartX = event.clientX;
     dragStartY = event.clientY;
@@ -191,6 +212,18 @@
     if (e.key?.toLowerCase() === "m") {
       e.preventDefault();
       toggleMute();
+    }
+
+    // Back to the point the video started from
+    if (e.key?.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && startPoint != null) {
+      e.preventDefault();
+      returnToStart();
+    }
+
+    // Full screen toggle (YouTube-style)
+    if (e.key?.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleFullscreen();
     }
   }
 
@@ -574,23 +607,43 @@
     } catch { return ""; }
   }
 
+  function nearestKeyframe(time: number) {
+    if (keyframes.length === 0) return null;
+    return keyframes.reduce((prev, curr) =>
+      Math.abs(curr.timestamp - time) < Math.abs(prev.timestamp - time) ? curr : prev
+    );
+  }
+
+  // True when x (px from the timeline's left edge) is on the start point's flag:
+  // hovering there previews the start point, clicking there goes back to it.
+  function isOnStartPoint(x: number, width: number, duration: number) {
+    return startPoint != null && duration > 0 && Math.abs(x - (startPoint / duration) * width) <= START_POINT_SNAP_PX;
+  }
+
   function handleTimelineHover(e: MouseEvent | WheelEvent) {
-    if (!timelineContainer || !videoDuration || keyframes.length === 0) return;
+    if (!timelineContainer || !videoDuration) return;
     if (isScrolling) return;
     
     const rect = timelineContainer.getBoundingClientRect();
     const x = e.clientX - rect.left;
+    hoverOnStartPoint = isOnStartPoint(x, rect.width, videoDuration);
+    if (hoverOnStartPoint) {
+      hoveredTime = startPoint;
+      hoveredKeyframe = nearestKeyframe(startPoint as number);
+      return;
+    }
+    if (keyframes.length === 0) {
+      hoveredTime = null;
+      hoveredKeyframe = null;
+      return;
+    }
     const percentage = Math.max(0, Math.min(1, x / rect.width));
     hoveredTime = percentage * videoDuration;
-    const targetTime = hoveredTime;
-    if (targetTime === null) return;
-    
-    hoveredKeyframe = keyframes.reduce((prev, curr) => 
-      Math.abs(curr.timestamp - targetTime) < Math.abs(prev.timestamp - targetTime) ? curr : prev
-    );
+    hoveredKeyframe = nearestKeyframe(hoveredTime);
   }
 
   function handleTimelineLeave() {
+    hoverOnStartPoint = false;
     if (!isScrolling) {
       hoveredTime = null;
       hoveredKeyframe = null;
@@ -609,6 +662,12 @@
       return;
     }
 
+    // A click close to the start point snaps to it: no need to hit it exactly.
+    if (isOnStartPoint(x, rect.width, duration)) {
+      returnToStart();
+      return;
+    }
+
     const targetTime = percentage * duration;
     const previousTime = videoEl.currentTime || 0;
     seekVideoTo(targetTime, false);
@@ -617,6 +676,22 @@
       targetTime,
       currentTime: previousTime
     });
+  }
+
+  // Where the video started when it was opened (usually the shot of the clicked
+  // keyframe): marked on the timeline so the user can always come back to it.
+  $: startPoint = Number.isFinite(Number(startTime)) && Number(startTime) > 0 ? Number(startTime) : null;
+  // Half the width of the flag's clickable area (w-7).
+  const START_POINT_SNAP_PX = 14;
+  let hoverOnStartPoint = false;
+  $: isAtStartPoint = startPoint != null && Math.abs(currentTime - startPoint) < 0.25;
+
+  function returnToStart(event?: Event) {
+    event?.stopPropagation();
+    if (startPoint == null || !videoEl) return;
+    const previousTime = videoEl.currentTime || 0;
+    seekVideoTo(startPoint);
+    dispatch('playerAction', { action: 'seekStart', currentTime: previousTime, targetTime: startPoint });
   }
 
   // Salta al keyframe cliccato
@@ -659,6 +734,7 @@
     
     if (keyframes.length > 0) {
       isScrolling = true;
+      hoverOnStartPoint = false;
       hoveredTime = newTime;
       hoveredKeyframe = keyframes.reduce((prev, curr) => 
         Math.abs(curr.timestamp - newTime) < Math.abs(prev.timestamp - newTime) ? curr : prev
@@ -811,6 +887,8 @@
   }
 </script>
 
+<svelte:document on:fullscreenchange={fullscreen.handleFullscreenChange} />
+
 {#if isOpen}
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <div use:focusTrap class="ui-video-player-overlay fixed inset-0 {overlayZClass} bg-black/80 flex items-center justify-center">
@@ -820,11 +898,16 @@
       on:click={() => dispatch("close")}
       aria-label="Close video player modal"
     ></button>
-    <div class="ui-video-player-modal relative {contentZClass} bg-gray-900 rounded-xl shadow-2xl" style="width: {modalWidth}; transform: translate({dragOffsetX}px, {dragOffsetY}px);">
+    <div
+      class="ui-video-player-modal relative {contentZClass} bg-gray-900 shadow-2xl {isMaximized ? 'flex flex-col' : 'rounded-xl'}"
+      style={isMaximized
+        ? "width: 100vw; height: 100vh;"
+        : `width: ${modalWidth}; transform: translate(${dragOffsetX}px, ${dragOffsetY}px);`}
+    >
       
       <!-- Header -->
       <div
-        class="ui-video-player-header px-4 py-3 bg-gray-800 rounded-t-xl border-b border-gray-700 flex items-center justify-between cursor-move select-none touch-none"
+        class="ui-video-player-header px-4 py-3 bg-gray-800 border-b border-gray-700 flex items-center justify-between select-none touch-none {isMaximized ? '' : 'rounded-t-xl cursor-move'}"
         on:pointerdown={startDrag}
         on:pointermove={moveDrag}
         on:pointerup={endDrag}
@@ -836,26 +919,73 @@
           </svg>
           <span class="text-sm font-medium text-white">{title}</span>
         </div>
-        <button 
-          class="ui-video-player-control-btn text-gray-400 hover:text-white transition-colors p-1 rounded hover:bg-gray-700"
-          on:click={() => dispatch("close")}
-          use:tooltip={{ text: 'Close', shortcut: 'Esc' }}
-          aria-label="Close video player"
-        >
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 6L6 18M6 6l12 12"/>
-          </svg>
-        </button>
+        <!-- Same buttons, order and size as the image modal; dark like the rest of the player. -->
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="ui-video-player-header-btn inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            on:click={zoomOut}
+            disabled={isMaximized}
+            title={isMaximized ? "Exit full screen to change the size" : "Decrease video size"}
+            aria-label="Decrease video size"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M5 12h14"/>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="ui-video-player-header-btn inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            on:click={zoomIn}
+            disabled={isMaximized}
+            title={isMaximized ? "Exit full screen to change the size" : "Increase video size"}
+            aria-label="Increase video size"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="ui-video-player-header-btn inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors"
+            on:click={toggleFullscreen}
+            use:tooltip={{ text: isMaximized ? 'Exit full screen' : 'Full screen', shortcut: 'F' }}
+            aria-label={isMaximized ? "Exit full screen" : "Full screen"}
+            aria-pressed={isMaximized}
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              {#if isMaximized}
+                <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>
+              {:else}
+                <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>
+              {/if}
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="ui-image-modal-close-btn inline-flex items-center justify-center w-8 h-8 rounded-md text-white shadow-md transition-all hover:scale-105 active:scale-95"
+            on:click={() => dispatch("close")}
+            use:tooltip={{ text: 'Close', shortcut: 'Esc' }}
+            aria-label="Close video player"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M18 6L6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- Video -->
-      <div class="ui-video-player-stage relative bg-black group">
+      <div class="ui-video-player-stage relative bg-black group {isMaximized ? 'flex-1 min-h-0' : ''}">
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
           src={videoUrl}
-          class="w-full h-auto cursor-pointer"
-          style="max-height: {videoMaxHeight};"
+          class="w-full cursor-pointer {isMaximized ? 'h-full object-contain' : 'h-auto'}"
+          style={isMaximized ? "" : `max-height: ${videoMaxHeight};`}
           autoplay
           playsinline
           preload="metadata"
@@ -1017,6 +1147,24 @@
         <!-- Spacer -->
         <div class="flex-1"></div>
 
+        <!-- Back to the start point -->
+        {#if startPoint != null}
+          <button
+            type="button"
+            class="ui-video-player-start-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-mono transition-colors {isAtStartPoint ? 'opacity-60' : ''}"
+            on:click={returnToStart}
+            use:tooltip={{ text: `Back to start point (${formatTime(startPoint)})`, shortcut: 'R' }}
+            aria-label="Back to start point at {formatTime(startPoint)}"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            <span class="font-sans font-semibold">Start</span>
+            {formatTime(startPoint)}
+          </button>
+        {/if}
+
         <!-- Time display -->
         <span class="text-xs font-mono text-gray-400">
           {formatTime(currentTime)} / {formatTime(videoDuration)}
@@ -1039,7 +1187,7 @@
       </div>
 
       <!-- Timeline -->
-      <div class="ui-video-player-timeline-panel px-4 py-3 bg-gray-800 border-t border-gray-700">
+      <div class="ui-video-player-timeline-panel px-4 pb-3 {startPoint != null ? 'pt-6' : 'pt-3'} bg-gray-800 border-t border-gray-700">
         <div class="space-y-2">
           <div 
             bind:this={timelineContainer}
@@ -1066,9 +1214,36 @@
             {/if}
 
             <!-- Hover preview -->
-            {#if hoveredKeyframe && hoveredTime !== null}
+            <!-- Above the start point's flag, so the flag stays visible and clickable. -->
+            {#if hoverOnStartPoint && startPoint != null}
+              <div
+                class="absolute bottom-full mb-6 pointer-events-none z-50"
+                style="left: {(startPoint / videoDuration * 100)}%; transform: translateX(-50%);"
+              >
+                <div class="ui-video-player-preview ui-video-player-start-preview bg-gray-900 rounded-lg shadow-2xl border-2 overflow-hidden">
+                  {#if hoveredKeyframe}
+                    <img
+                      src={hoveredKeyframe.thumbnailUrl}
+                      alt="Start point"
+                      class="w-40 h-24 object-cover"
+                      on:error={handlePreviewImageError}
+                    />
+                  {/if}
+                  <div class="ui-video-player-preview-strip px-2 py-1.5 bg-gray-800 text-center w-40">
+                    <div class="ui-video-player-start-legend inline-flex items-center gap-1 text-xs font-semibold">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                      </svg>
+                      Back to start point
+                    </div>
+                    <div class="text-xs font-mono font-semibold text-white">{formatTime(startPoint)}</div>
+                    <div class="text-[9px] text-gray-400 mt-0.5">Click, or press R</div>
+                  </div>
+                </div>
+              </div>
+            {:else if hoveredKeyframe && hoveredTime !== null}
               <div 
-                class="absolute bottom-full mb-3 pointer-events-none z-50 transition-all duration-75"
+                class="absolute bottom-full {startPoint != null ? 'mb-6' : 'mb-3'} pointer-events-none z-50 transition-all duration-75"
                 style="left: {(hoveredTime / videoDuration * 100)}%; transform: translateX(-50%);"
               >
                 <div class="ui-video-player-preview bg-gray-900 rounded-lg shadow-2xl border-2 overflow-hidden"
@@ -1147,10 +1322,32 @@
                 ></div>
               {/if}
             {/each}
+
+            <!-- Start point: a flag above the bar, on top of the keyframe markers -->
+            {#if startPoint != null && videoDuration > 0}
+              <button
+                type="button"
+                class="ui-video-player-start-marker absolute -top-5 -bottom-2 w-7 -translate-x-1/2 z-20 flex flex-col items-center cursor-pointer {hoverOnStartPoint ? 'is-hovered' : ''}"
+                style="left: {Math.min(100, startPoint / videoDuration * 100)}%"
+                aria-label="Back to start point at {formatTime(startPoint)}"
+                on:click|stopPropagation={returnToStart}
+              >
+                <svg class="w-4 h-3.5 shrink-0" viewBox="0 0 12 10" aria-hidden="true">
+                  <path d="M0 0h12L6 10z" fill="currentColor"/>
+                </svg>
+                <span class="w-1 flex-1 rounded-full bg-current"></span>
+              </button>
+            {/if}
           </div>
 
           <!-- Keyframes info + legenda -->
           <div class="flex items-center justify-end gap-3 text-xs text-gray-400">
+            {#if startPoint != null}
+              <span class="ui-video-player-start-legend mr-auto inline-flex items-center gap-1 text-[10px]">
+                <svg class="w-2.5 h-2" viewBox="0 0 12 10" aria-hidden="true"><path d="M0 0h12L6 10z" fill="currentColor"/></svg>
+                Start point {formatTime(startPoint)} · R to go back
+              </span>
+            {/if}
             <span class="text-[10px]">
               {loadingKeyframes ? 'Loading...' : `${keyframes.length} keyframes`}
             </span>
@@ -1236,6 +1433,43 @@
   .ui-video-player-controls {
     background: var(--ui-video-player-controls-bg);
     border-color: var(--ui-video-player-border);
+  }
+
+  .ui-video-player-header-btn {
+    background: var(--ui-video-player-controls-bg);
+    border-color: var(--ui-video-player-divider);
+    color: var(--ui-video-player-button-text);
+  }
+
+  .ui-video-player-header-btn:hover:not(:disabled) {
+    background: var(--ui-video-player-button-hover-bg);
+    color: #fff;
+  }
+
+  /* Start point: magenta, distinct from the cyan progress and the red→yellow rank markers. */
+  .ui-video-player-start-marker,
+  .ui-video-player-start-legend {
+    color: #e879f9;
+  }
+
+  .ui-video-player-start-marker:hover,
+  .ui-video-player-start-marker.is-hovered {
+    color: #f5d0fe;
+  }
+
+  .ui-video-player-start-preview {
+    border-color: #e879f9;
+  }
+
+  .ui-video-player-start-btn {
+    color: #f0abfc;
+    border-color: rgba(232, 121, 249, 0.5);
+    background: rgba(232, 121, 249, 0.1);
+  }
+
+  .ui-video-player-start-btn:hover {
+    color: #fff;
+    background: rgba(232, 121, 249, 0.25);
   }
 
   .ui-video-player-control-btn {

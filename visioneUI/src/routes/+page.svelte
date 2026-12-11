@@ -2300,7 +2300,7 @@
     if (action === 'play' || action === 'pause') {
       logEvent(`${base}.${action}`, videoId, { ...video, t });
     } else if (action.startsWith('seek')) {
-      const via = { seekTimeline: 'timeline', seekKeyframe: 'keyframe', seekWheel: 'wheel' }[action] || 'key';
+      const via = { seekTimeline: 'timeline', seekKeyframe: 'keyframe', seekWheel: 'wheel', seekStart: 'start' }[action] || 'key';
       // A seek to a keyframe of the strip also names that keyframe.
       const keyframe = d.imgId ? refOf(d.imgId) : {};
       // The keyframes of the strip carry their own time: the target of the seek.
@@ -3028,6 +3028,7 @@ function handleViewSubmitted() {
   highlightedKeyframes={videoPlayer.highlightedKeyframes || []}
   showSubmitUI={$uiStore.dresEnabled}
   challengeType={$uiStore.dresChallengeType}
+  on:adjustScale={(e) => adjustSlideshowModalScale(e?.detail?.delta)}
   on:playerAction={(e) => {
     logPlayerAction(e?.detail || {});
   }}

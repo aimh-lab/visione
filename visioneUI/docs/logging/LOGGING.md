@@ -139,7 +139,7 @@ Every attribute has one meaning wherever it appears.
 | `kind` | string | Variant of the action; allowed values are given in the leaf definition. |
 | `from` | number\|string | Previous value (1-based index or step number, frame_id, setting value, previous collection name, or the text of a query step when the user started editing it; absent when the step was empty). Playback positions use from_t. |
 | `to` | number\|string | New value (1-based index or step number, or setting value). Playback positions use t. |
-| `via` | string | Control used: timeline \| keyframe \| wheel \| key \| button. |
+| `via` | string | Control used: timeline \| keyframe \| wheel \| key \| button \| start. |
 | `t` | number | Playback position of the player in seconds from the start of item (not necessarily a keyframe: see frame_t). |
 | `from_t` | number | Playback position in seconds before the action (seek, frame step); t is the position after it. |
 | `viewer` | string | Viewer that was opened or closed: video \| slideshow. |
@@ -249,7 +249,7 @@ One table per class. *Logged* tells whether the current version of VISIONE write
 | `browsing.intra_video.video_player.shot_preview` | yes | The shot around a keyframe is played in place over the grid (right click), without opening the player. Logged when the preview closes, stamped when it opened. | frame_id of the previewed keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `durationMs` |
 | `browsing.intra_video.video_player.play` | yes | Playback starts. | item. | `item`, `t` |
 | `browsing.intra_video.video_player.pause` | yes | Playback stops. | item. | `item`, `t` |
-| `browsing.intra_video.video_player.seek` | yes | The playback position jumps (attribute: via = timeline \| keyframe strip \| wheel \| key). | item. | `item`, `frame_id`, `frame_t`, `from_t`, `t`, `via` |
+| `browsing.intra_video.video_player.seek` | yes | The playback position jumps (attribute: via = timeline \| keyframe strip \| wheel \| key \| start = back to the point the player opened at). | item. | `item`, `frame_id`, `frame_t`, `from_t`, `t`, `via` |
 | `browsing.intra_video.video_player.frame_step` | yes | Playback moves frame by frame, backward or forward. A held key or button is logged as one event, with the number of frames stepped in count. | item. | `item`, `from_t`, `t`, `count`, `direction` |
 | `browsing.intra_video.video_player.change_speed` | yes | The playback rate changes. | New playback rate. | `item`, `from`, `to` |
 | `browsing.intra_video.video_player.change_volume` | yes | Volume changes or audio is muted/unmuted. | New volume (0-1), or 'muted' / 'unmuted'. | `item`, `from`, `to` |
