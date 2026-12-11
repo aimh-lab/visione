@@ -67,10 +67,12 @@ describe('hydrateFromSettings', () => {
     expect(get(uiStore).dresChallengeType).toBe(APP_SETTINGS_DEFAULTS.dresChallengeType);
   });
 
-  it('derives apiServicesHostOverrideEnabled from a non-empty apiServicesHost when the flag itself is unset', () => {
-    appSettingsStore.set({ ...APP_SETTINGS_DEFAULTS, apiServicesHostOverrideEnabled: undefined, apiServicesHost: 'https://x' });
+  it('turns the old API services host override into an active service named "custom"', () => {
+    const { apiServices, activeApiService, ...rest } = APP_SETTINGS_DEFAULTS;
+    appSettingsStore.set({ ...rest, apiServicesHostOverrideEnabled: true, apiServicesHost: 'x:1234/' });
     uiStore.actions.hydrateFromSettings();
-    expect(get(uiStore).apiServicesHostOverrideEnabled).toBe(true);
+    expect(get(uiStore).apiServices).toEqual([{ name: 'custom', url: 'https://x:1234' }]);
+    expect(get(uiStore).activeApiService).toBe('custom');
   });
 
   it('normalizes an invalid persisted tupleIndicatorMode to the fallback, with a warning', () => {

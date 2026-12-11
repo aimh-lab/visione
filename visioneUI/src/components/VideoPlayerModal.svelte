@@ -389,7 +389,9 @@
   }
 
   function setVolume(value: number) {
+    const previousVolume = volume;
     volume = Math.min(1, Math.max(0, value));
+    if (volume !== previousVolume) dispatch('playerAction', { action: 'volume', previousVolume, volume, currentTime: videoEl?.currentTime || 0 });
     isMuted = volume === 0;
     if (videoEl) {
       videoEl.volume = volume;
@@ -421,11 +423,13 @@
 
   function stepFrame(direction: 1 | -1) {
     if (!videoEl) return;
+    const previousTime = videoEl.currentTime || 0;
     videoEl.currentTime = Math.max(0, Math.min(
       videoDuration || videoEl.duration,
       videoEl.currentTime + direction * FRAME_STEP_SECONDS
     ));
     currentTime = videoEl.currentTime || 0;
+    dispatch('playerAction', { action: 'frameStep', direction, currentTime: previousTime, targetTime: currentTime });
   }
 
   function startFrameStep(direction: 1 | -1) {
@@ -606,21 +610,24 @@
     }
 
     const targetTime = percentage * duration;
+    const previousTime = videoEl.currentTime || 0;
     seekVideoTo(targetTime, false);
     dispatch('playerAction', {
       action: 'seekTimeline',
       targetTime,
-      currentTime: videoEl.currentTime || targetTime
+      currentTime: previousTime
     });
   }
 
   // Salta al keyframe cliccato
-  function jumpToKeyframe(timestamp: number) {
+  function jumpToKeyframe(timestamp: number, imgId: string = '') {
+    const previousTime = videoEl?.currentTime || 0;
     seekVideoTo(timestamp);
     dispatch('playerAction', {
       action: 'seekKeyframe',
       targetTime: timestamp,
-      currentTime: videoEl?.currentTime || timestamp
+      currentTime: previousTime,
+      imgId
     });
   }
 
@@ -641,12 +648,13 @@
       delta = e.deltaY > 0 ? 5 : -5;
     }
     
-    const newTime = Math.max(0, Math.min(duration, videoEl.currentTime + delta));
+    const previousTime = videoEl.currentTime || 0;
+    const newTime = Math.max(0, Math.min(duration, previousTime + delta));
     seekVideoTo(newTime, false);
     dispatch('playerAction', {
       action: 'seekWheel',
       targetTime: newTime,
-      currentTime: videoEl.currentTime || newTime
+      currentTime: previousTime
     });
     
     if (keyframes.length > 0) {
@@ -782,6 +790,7 @@
 
   function handleTimelineKeydown(e: KeyboardEvent) {
     if (!videoEl) return;
+    const previousTime = videoEl.currentTime || 0;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       videoEl.currentTime = Math.max(0, videoEl.currentTime - 5);
@@ -789,6 +798,9 @@
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       videoEl.currentTime = Math.min(videoDuration || videoEl.duration || videoEl.currentTime, videoEl.currentTime + 5);
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      dispatch('playerAction', { action: 'seekKey', currentTime: previousTime, targetTime: videoEl.currentTime || 0 });
     }
   }
 
@@ -1125,7 +1137,7 @@
                   style="left: {(frame.timestamp / videoDuration * 100)}%; background-color: {getRankColor(frame.imgId)}"
                   use:tooltip={{ text: `Jump to ${getRankLabel(frame.imgId)} at ${formatTime(frame.timestamp)}`, position: 'top' }}
                   aria-label="Jump to keyframe {getRankLabel(frame.imgId)} at {formatTime(frame.timestamp)}"
-                  on:click|stopPropagation={() => jumpToKeyframe(frame.timestamp)}
+                  on:click|stopPropagation={() => jumpToKeyframe(frame.timestamp, frame.imgId)}
                 ></button>
               {:else}
                 <!-- Keyframe normale grigio -->
@@ -1174,7 +1186,7 @@
                   style={isHighlighted && !isActive ? `border-color: ${getRankColor(frame.imgId)}` : ''}
                   on:click|stopPropagation={(e) => {
                     e.preventDefault();
-                    jumpToKeyframe(frame.timestamp);
+                    jumpToKeyframe(frame.timestamp, frame.imgId);
                   }}
                   title="{formatTime(frame.timestamp)}{isHighlighted ? ' — ' + getRankLabel(frame.imgId) : ''}"
                   aria-label="Jump to keyframe at {formatTime(frame.timestamp)}"

@@ -519,43 +519,13 @@ export class VisioneAPI {
   }
 
   // Search API
-  async search({ textareas, relevanceFeedback = null, simReorder = false, framesPerRow = 5, temporalWindowSeconds = undefined, resultK = undefined, temporalCandidateK = undefined }) {
-    void simReorder;
-    void framesPerRow;
-
-    const activeTextareas = textareas.filter((t) => {
-      const text = String(t?.value || "").trim();
-      const simId = String(t?.similarityImgId || "").trim();
-      return !!t?.enabled && (text.length > 0 || simId.length > 0);
-    });
-    
-    if (activeTextareas.length === 0) {
-      throw new APIError('At least one textarea must be enabled and contain text or image similarity', 400);
-    }
-
-    const payload = this.#buildSearchPayload(activeTextareas, temporalWindowSeconds, resultK, temporalCandidateK);
-    const normalizedRF = this.#buildRelevanceFeedback(relevanceFeedback);
-    if (normalizedRF) {
-      payload.relevance_feedback = normalizedRF;
-    }
-    const payloadText = JSON.stringify(payload);
-
-    console.info('[VisioneAPI] POST /search payload', payload);
-    console.info('[VisioneAPI] POST /search payload (text)', payloadText);
-
-    const response = await this.#makeRequest(this.searchUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      retries: API_CONFIG.SEARCH_RETRIES
-    });
-
-    const data = await response.json();
-    console.info('[VisioneAPI] POST /search response', data);
-    return data;
-  }
-
-  buildSearchPayloadForLogging(textareas = [], relevanceFeedback = null, temporalWindowSeconds = undefined, resultK = undefined, temporalCandidateK = undefined) {
+  /**
+   * Build the exact JSON body of POST /search for a query state. The body is
+   * built once per search: the same object is sent (see search()) and logged,
+   * so a logged request reproduces the query.
+   * @returns {object|null} null when no enabled step has content
+   */
+  buildSearchRequest(textareas = [], relevanceFeedback = null, temporalWindowSeconds = undefined, resultK = undefined, temporalCandidateK = undefined) {
     const activeTextareas = (Array.isArray(textareas) ? textareas : []).filter((t) => {
       const text = String(t?.value || "").trim();
       const simId = String(t?.similarityImgId || "").trim();
@@ -570,6 +540,34 @@ export class VisioneAPI {
       payload.relevance_feedback = normalizedRF;
     }
     return payload;
+  }
+
+  /**
+   * Run a search. Pass `request` (from buildSearchRequest) to send that exact
+   * body; otherwise it is built from the other arguments.
+   */
+  async search({ request = null, textareas, relevanceFeedback = null, temporalWindowSeconds = undefined, resultK = undefined, temporalCandidateK = undefined } = {}) {
+    const payload = request
+      || this.buildSearchRequest(textareas, relevanceFeedback, temporalWindowSeconds, resultK, temporalCandidateK);
+
+    if (!payload) {
+      throw new APIError('At least one textarea must be enabled and contain text or image similarity', 400);
+    }
+    const payloadText = JSON.stringify(payload);
+
+    console.info('[VisioneAPI] POST /search payload', payload);
+    console.info('[VisioneAPI] POST /search payload (text)', payloadText);
+
+    const response = await this.#makeRequest(this.searchUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payloadText,
+      retries: API_CONFIG.SEARCH_RETRIES
+    });
+
+    const data = await response.json();
+    console.info('[VisioneAPI] POST /search response', data);
+    return data;
   }
 
   // Similarity Search API

@@ -113,7 +113,8 @@
 
   // Grid actions
   export let onVideoSummary = (_videoId: string, _imgId: string) => {};
-  export let onSimilarity = (_imgId: string, _img?: Img | null) => {};
+  // `_origin`: UI element the similarity search starts from (interaction log); default: the result grid.
+  export let onSimilarity = (_imgId: string, _img?: Img | null, _origin?: string) => {};
   export let onPinImage = (_img?: Img | null) => {};
   export let isImagePinned = (_imgId: string) => false;
   export let openByImgId = (_imgId: string) => {};  
@@ -450,7 +451,7 @@
   }}
   on:similarity={(e) => {
     onCloseModal();
-    onSimilarity(e.detail.imgId, e.detail.img ?? null);
+    onSimilarity(e.detail.imgId, e.detail.img ?? null, 'image_viewer');
   }}
   on:rfPositive={(e) => addRFPositiveByImg(e.detail.img.imgId)}
   on:rfNegative={(e) => addRFNegativeByImg(e.detail.img.imgId)}

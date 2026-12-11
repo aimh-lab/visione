@@ -1,4 +1,5 @@
 <script>
+  import { logEvent } from '../services/logging/eventLogger.js';
   import { createEventDispatcher } from "svelte";
   import { recentSearches } from "../stores/recentSearches.js";
   
@@ -35,6 +36,7 @@
   
   function removeSearch(e, query) {
     e.stopPropagation();
+    logEvent('other.interface.manage_saved', String(query || ''), { kind: 'remove_recent_search', name: String(query || '') });
     recentSearches.remove(query);
   }
   
@@ -177,7 +179,10 @@
     <!-- Pulsante Clear all (sempre visibile) -->
     {#if $recentSearches.length > 0}
       <button
-        on:click={() => recentSearches.clear()}
+        on:click={() => {
+          logEvent('other.interface.manage_saved', '', { kind: 'clear_recent_searches' });
+          recentSearches.clear();
+        }}
         class="w-full text-xs text-gray-500 hover:text-red-400 transition-colors py-2 sticky bottom-0 bg-gray-800/90 backdrop-blur-sm rounded"
       >
         Clear all ({$recentSearches.length})

@@ -25,8 +25,10 @@ export const APP_SETTINGS_DEFAULTS = {
   resultsAutoFit: true,
   cacheEnabled: false,
   dedupeResults: true,
-  apiServicesHostOverrideEnabled: false,
-  apiServicesHost: '',
+  // Named core/search services, one per dataset ([{name, url}]), and the one in
+  // use ('' = the built-in VITE_VISIONE_SERVICES_URL). See src/lib/apiServices.js.
+  apiServices: [],
+  activeApiService: '',
   dataserverHostOverrideEnabled: false,
   dataserverHost: 'https://localhost:43333',
   justifyResultRows: false,

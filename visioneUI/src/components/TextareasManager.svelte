@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { createEventDispatcher, tick } from "svelte";
+  import { eventLogger, logEvent } from "../services/logging/eventLogger.js";
+  import { createTextEditTracker } from "../services/logging/textEditTracker.js";
+  import { createEventDispatcher, onDestroy, tick } from "svelte";
   import InputModal from "./InputModal.svelte";
   import ModelMultiSelect from "./ModelMultiSelect.svelte";
   import { toasts } from "../stores/toastStore.js";
@@ -625,6 +627,7 @@
   }
 
   const remove = (i: number) => {
+    textEditTracker.flushAll(); // before the steps are renumbered
     reindexMetadataTokensAfterRemove(i);
     dispatch("remove", { index: i });
   };
@@ -709,9 +712,10 @@
     dropStepIndex = null;
 
     if (sourceIndex !== targetIndex) {
+      textEditTracker.flushAll();
       reindexMetadataTokensAfterReorder(sourceIndex, targetIndex, "move");
       dispatch("swap", { indexA: sourceIndex, indexB: targetIndex, mode: "move" });
-      setTimeout(() => triggerSearchLikeButton(), SEARCH_LIKE_TRIGGER_DELAY_MS);
+      setTimeout(() => triggerSearchLikeButton('formulation.query_steps.reorder_step'), SEARCH_LIKE_TRIGGER_DELAY_MS);
     }
   }
 
@@ -758,6 +762,9 @@
 
       if (isSimilarityStep(index)) {
         const nextName = parsed.title || parsed.imgId || `Similarity ${index + 1}`;
+        logEvent('formulation.image_input.drag_to_step', String(parsed.imgId || nextName), {
+          step: index + 1, ...(parsed.imgId ? eventLogger.describe(String(parsed.imgId)) : {}), kind: 'replace'
+        });
         dispatch('replaceSimilarityImage', {
           index,
           imgId: parsed.imgId || null,
@@ -771,6 +778,9 @@
         return;
       }
 
+      logEvent('formulation.image_input.drag_to_step', String(parsed.imgId || parsed.title || ''), {
+        step: index + 1, ...(parsed.imgId ? eventLogger.describe(String(parsed.imgId)) : {}), kind: 'attach'
+      });
       addImageToTextarea(
         index,
         parsed.url,
@@ -798,7 +808,7 @@
 
   const toggle = (index: number) => {
     dispatch("toggle", { index });
-    setTimeout(() => triggerSearchLikeButton(), 0);
+    setTimeout(() => triggerSearchLikeButton('formulation.query_steps.toggle_step'), 0);
   };
   const update = (i: number, value: string) => dispatch("update", { index: i, value });
 
@@ -851,7 +861,11 @@
       .filter(Boolean);
   }
 
-  function triggerSearchLikeButton() {
+  // `trigger`: leaf id (docs/logging/hierarchy.json) of the gesture that causes
+  // this search, when it is not an explicit Search/Enter; logged with the query.
+  function triggerSearchLikeButton(trigger = '') {
+    textEditTracker.flushAll(); // the last edit is logged before the query it leads to
+    if (trigger) eventLogger.setNextQueryCause({ trigger });
     finalizeMetadataTokensForAll();
     dispatch("search", { textareas: buildEffectiveTextareasForSearch() });
   }
@@ -870,9 +884,10 @@
   function swapQueries(indexA: number, indexB: number) {
     if (indexB < 0 || indexB >= textareas.length) return;
 
+    textEditTracker.flushAll();
     reindexMetadataTokensAfterReorder(indexA, indexB, "swap");
     dispatch("swap", { indexA, indexB, mode: "swap" });
-    setTimeout(() => triggerSearchLikeButton(), 100);
+    setTimeout(() => triggerSearchLikeButton('formulation.query_steps.reorder_step'), 100);
   }
 
 
@@ -892,18 +907,39 @@
       setMetadataTokens(index, [...existing, ...tokens]);
     }
 
+    const before = textBeforeInput.get(index);
+    textBeforeInput.delete(index);
     update(index, cleanText);
+    textEditTracker.note(index, cleanText, before, (e as InputEvent).inputType);
   };
 
+  // The step text before an input event. `bind:value` has already written the
+  // new text when `on:input` runs, so the old one is read here, on `beforeinput`.
+  const textBeforeInput = new Map<number, string>();
+  const handleTextareaBeforeInput = (index: number, e: Event) => {
+    textBeforeInput.set(index, String((e.currentTarget as HTMLTextAreaElement | null)?.value ?? ""));
+  };
+
+  // Interaction log: one "edit text" event per formulation of a step, written
+  // when the text is searched or the steps change (docs/logging/LOGGING.md).
+  const textEditTracker = createTextEditTracker({
+    emit: ({ step, from, text, keystrokes, inserts, deletes, pastes, editMs, timestamp }) => {
+      logEvent('formulation.text_input.edit_text', text, { step: step + 1, from, keystrokes, inserts, deletes, pastes, editMs }, timestamp);
+    }
+  });
+  onDestroy(() => textEditTracker.flushAll());
+
   function clearTextareaValue(index: number) {
+    textEditTracker.flushAll();
+    logEvent('formulation.text_input.clear_text', String(textareas[index]?.value || ''), { step: index + 1 });
     update(index, "");
-    setTimeout(() => triggerSearchLikeButton(), 0);
+    setTimeout(() => triggerSearchLikeButton('formulation.text_input.clear_text'), 0);
   }
 
   function handleModelSelectionChange(index: number, model: string, kind: 'text' | 'image') {
     dispatch('updateModel', { index, model, kind });
     // Keep metadata filters in the effective query when re-running after model changes.
-    setTimeout(() => triggerSearchLikeButton(), 0);
+    setTimeout(() => triggerSearchLikeButton('formulation.model_selection.change_model'), 0);
   }
 
   // Gestione menu dropdown
@@ -1025,6 +1061,7 @@
         reader.onload = (event: ProgressEvent<FileReader>) => {
           const dataUrl = event.target?.result;
           if (typeof dataUrl === "string") {
+            logEvent('formulation.image_input.upload_file', file.name, { step: index + 1, fileName: file.name });
             addImageToTextarea(index, dataUrl, file.name, 'file');
           }
         };
@@ -1052,7 +1089,10 @@
 
   export function handleImageSelected(image: AvailableImage) {
     if (isSelectingImageFor === null) return;
-    
+
+    logEvent('formulation.image_input.pick_from_results', String(image.imgId || ''), {
+      step: Number(isSelectingImageFor) + 1, ...eventLogger.describe(image)
+    });
     addImageToTextarea(
       isSelectingImageFor,
       image.url,
@@ -1100,6 +1140,10 @@
   }
 
   function removeImageFromTextarea(textareaIndex: number, imageIndex: number) {
+    const removedImage = textareaImages[textareaIndex]?.[imageIndex];
+    if (removedImage) {
+      logEvent('formulation.image_input.remove_image', String(removedImage.imgId || removedImage.name || ''), { step: textareaIndex + 1 });
+    }
     textareaImages[textareaIndex] = textareaImages[textareaIndex].filter((_, i) => i !== imageIndex);
 
     
@@ -1767,10 +1811,30 @@
 
   function setMetadataTokens(index: number, tokens: string[]) {
     const normalized = normalizeMetadataTokens(tokens);
+    logMetadataFilterChange(index, Array.isArray(metadataTokensByIndex[index]) ? metadataTokensByIndex[index] : [], normalized);
     metadataTokensByIndex = {
       ...metadataTokensByIndex,
       [index]: normalized
     };
+  }
+
+  // Interaction log: compares the filters of a step before and after a user
+  // change and logs one add / edit / remove event for it.
+  function logMetadataFilterChange(index: number, before: string[], after: string[]) {
+    const added = after.filter((token) => !before.includes(token));
+    const removed = before.filter((token) => !after.includes(token));
+    if (added.length === 0 && removed.length === 0) return;
+    const fieldsOf = (list: string[]) => Array.from(new Set(list.map(getFieldFromMetadataToken).filter(Boolean))).join(',');
+    const base = 'formulation.metadata_filters';
+    if (added.length > 0 && removed.length > 0) {
+      logEvent(`${base}.edit_filter`, added.join(' '), { step: index + 1, field: fieldsOf(added), token: added.join(' '), from: removed.join(' ') });
+    } else if (added.length > 0) {
+      logEvent(`${base}.add_filter`, added.join(' '), {
+        step: index + 1, field: fieldsOf(added), token: added.join(' '), kind: modalConfig.isOpen ? 'dialog' : 'inline'
+      });
+    } else {
+      logEvent(`${base}.remove_filter`, removed.join(' '), { step: index + 1, field: fieldsOf(removed), token: removed.join(' ') });
+    }
   }
 
   function syncMetadataTokensFromTextareas() {
@@ -1885,7 +1949,7 @@
     if (nextTokens.length === currentTokens.length) return;
 
     setMetadataTokens(index, nextTokens);
-    setTimeout(() => triggerSearchLikeButton(), 0);
+    setTimeout(() => triggerSearchLikeButton('formulation.metadata_filters.remove_filter'), 0);
   }
 
   function clearMetadataTokensForIndex(index: number) {
@@ -2586,6 +2650,7 @@
     
     if (filterType === 'imageUrl') {
       if (data.url) {
+        logEvent('formulation.image_input.image_url', String(data.url), { step: targetIndex + 1, url: String(data.url) });
         addImageToTextarea(
           targetIndex,
           data.url,
@@ -2733,7 +2798,10 @@
     modalAnchorRect = null;
 
     if (shouldTriggerSearch) {
-      setTimeout(() => triggerSearchLikeButton(), 0);
+      const cause = modalConfig.filterType === 'imageUrl'
+        ? 'formulation.image_input.image_url'
+        : 'formulation.metadata_filters.add_filter';
+      setTimeout(() => triggerSearchLikeButton(cause), 0);
     }
   }
   
@@ -3100,6 +3168,7 @@
                   autocomplete="off"
                   spellcheck="false"
                   style="overflow-y: hidden;"
+                  on:beforeinput={(e) => handleTextareaBeforeInput(i, e)}
                   on:input={(e) => handleTextareaInput(i, e)}
                   on:keydown={(e) => handleKeyDown(e, i)}
                 ></textarea>

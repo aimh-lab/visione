@@ -27,6 +27,7 @@
 
 <ResultsGrid 
   items={rows}
+  logView="results"
   selectedId={selectedImage?.imgId}
   selectedIndex={selectedImage?.index}
   layout="rows"

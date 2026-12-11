@@ -52,8 +52,14 @@
   import { createVideoPlayerController } from '$lib/controllers/videoPlayerController.js';
   import { resolveVideoId, parseVideoIdFromImgId } from '$lib/videoIdentity.js';
   import { warnFallback } from '$lib/fallbackWarn.js';
-  import { createInteractionLogger } from '../services/interactionLogger.js';
+  import { eventLogger, logEvent } from '../services/logging/eventLogger.js';
+  import { classifyQuery, dresEventsOf } from '../services/logging/queryClassifier.js';
+  import { findResultsArray } from '../utils/results';
+  import { serializeResults, backendRankOf } from '../services/logging/resultSerializer.js';
+  import { recordDisplay, displayFieldsOf } from '../services/logging/displayLog.js';
   import { resolveRuntimeProfile } from '$lib/runtimeProfile.js';
+  import { resolveActiveApiService, DEFAULT_API_SERVICE_NAME } from '$lib/apiServices.js';
+  import { VISIONE_SERVICES_URL } from '$lib/urlConfig.js';
   import { resolveGroupByConfig, resolveViewMode, resolveSortMode, isVideoLikeGroupBy } from '$lib/groupByConfig.js';
   import { formatGroupDateLabel, formatGroupHourLabel } from '$lib/titleFormatting.js';
   import { addTextarea as _addTextarea, removeTextarea as _removeTextarea, toggleTextarea as _toggleTextarea, swapTextareas as _swapTextareas, loadExampleQuery as _loadExampleQuery, clearSimilarityDisableMarker, restoreSimilarityDisabledSteps } from '$lib/controllers/textareaController.js';
@@ -140,7 +146,7 @@
             const frame = { imgId: fakeImgId, url: dataUrl, title: file.name };
             
             // Add the step and trigger search
-            addSimilarityAsSearchStep(dataUrl, frame);
+            addSimilarityAsSearchStep(dataUrl, frame, 'drop');
           };
           img.src = event.target.result;
         };
@@ -154,7 +160,7 @@
     if (url && url.startsWith('http')) {
        const fakeImgId = `url-${Date.now()}`;
        const frame = { imgId: fakeImgId, url: url, title: "Dropped Image" };
-       addSimilarityAsSearchStep(url, frame);
+       addSimilarityAsSearchStep(url, frame, 'drop');
     }
   }
 
@@ -197,6 +203,7 @@
       toasts.info('Context unpinned');
       return;
     }
+    logEvent('browsing.intra_video.summary_inspection.pin_summary', videoId, { ...eventLogger.sequenceRef(videoId), scope: summaryScopeLabel(scope), kind: 'pin' });
 
     const result = sessionStore.actions.pinVideoSummary({
       videoId,
@@ -215,11 +222,18 @@
 
   function openPinnedVideoSummary(item) {
     if (!item?.videoId) return;
+    logEvent('browsing.intra_video.summary_inspection.pin_summary', String(item.videoId), {
+      ...eventLogger.sequenceRef(item.videoId), scope: summaryScopeLabel(item.scope), kind: 'open'
+    });
+    pendingSummaryOrigin = 'pinned';
     openVideoSummary(item.videoId, item.highlightImgId || null, item.scope || 'hour');
   }
 
   function unpinVideoSummary(item) {
     if (!item?.videoId) return;
+    logEvent('browsing.intra_video.summary_inspection.pin_summary', String(item.videoId), {
+      ...eventLogger.sequenceRef(item.videoId), scope: summaryScopeLabel(item.scope), kind: 'unpin'
+    });
     sessionStore.actions.unpinVideoSummary({
       videoId: item.videoId,
       highlightImgId: item.highlightImgId || null,
@@ -234,10 +248,12 @@
   function pinImage(img) {
     if (!img?.imgId) return;
     if (isImagePinned(img.imgId)) {
+      logEvent('browsing.inter_video.pinning.unpin_image', String(img.imgId), eventLogger.ref(img));
       sessionStore.actions.unpinImage({ imgId: img.imgId });
       toasts.info('Image unpinned');
       return;
     }
+    logEvent('browsing.inter_video.pinning.pin_image', String(img.imgId), describeItem(img));
 
     const result = sessionStore.actions.pinImage({
       img,
@@ -260,6 +276,7 @@
 
   function openPinnedImage(item) {
     if (!item?.imgId) return;
+    logEvent('browsing.inter_video.pinning.open_pinned_image', String(item.imgId), eventLogger.ref(item));
     pinnedImageModalImage = item;
     pinnedImageModalOpen = true;
   }
@@ -270,10 +287,12 @@
 
   function unpinImage(item) {
     if (!item?.imgId) return;
+    logEvent('browsing.inter_video.pinning.unpin_image', String(item.imgId), eventLogger.ref(item));
     sessionStore.actions.unpinImage({ imgId: item.imgId });
   }
 
   function clearPinnedImages() {
+    logEvent('browsing.inter_video.pinning.unpin_image', '', { all: true });
     sessionStore.actions.clearPinnedImages();
   }
 
@@ -397,8 +416,11 @@
   $: { void $uiStore.relevanceFeedbackModel; void availableModels; visioneAPI.defaultRelevanceFeedbackModel = resolveRelevanceFeedbackModel(); }
   // Fixed per collection (runtime profile), not a user setting.
   $: visioneAPI.modelFusionK = Number(runtimeProfile?.search?.modelFusionK) || null;
+  // The API service (dataset) this page works with, fixed at load: switching
+  // to another one saves the choice and reloads the page (switchApiService).
+  let loadedApiService = { name: DEFAULT_API_SERVICE_NAME, url: '', isDefault: true };
   function syncVisioneApiHosts(uiState = get(uiStore), profile = runtimeProfile) {
-    visioneAPI.setServicesHost(uiState.apiServicesHostOverrideEnabled ? uiState.apiServicesHost : (profile?.api?.servicesHost || ''));
+    visioneAPI.setServicesHost(loadedApiService.isDefault ? (profile?.api?.servicesHost || '') : loadedApiService.url);
     visioneAPI.setDataserverHost(uiState.dataserverHostOverrideEnabled ? uiState.dataserverHost : '');
   }
   $: syncVisioneApiHosts($uiStore, runtimeProfile);
@@ -873,6 +895,8 @@
   // Memoized flat lists (recomputed only when display rows change)
   let flatDisplayList = [];
   $: flatDisplayList = displayRows?.flat?.() ?? [];
+  // A display file is written whenever the order shown in the grid changes.
+  $: logDisplay(displayRows);
 
   const registerContainer = (el) => { scrollMgr.registerContainer('View1', el); imagesContainer = el; };
 
@@ -934,11 +958,48 @@
     });
   }
 
-  const interactionLogger = createInteractionLogger();
+  // ---------------------------
+  // Interaction logging (format and semantics: docs/logging/LOGGING.md)
+  // ---------------------------
+  // Practice actions during the guided tour are not logged. The pause itself
+  // is: 'paused' is written before logging stops, 'resumed' after it restarts.
+  let loggingPaused = false;
+  $: {
+    const active = !!$tour.active;
+    if (active !== loggingPaused) {
+      if (active) logEvent('other.session.logging_paused', 'paused', { kind: 'paused' });
+      eventLogger.setPaused(active);
+      if (!active) logEvent('other.session.logging_paused', 'resumed', { kind: 'resumed' });
+      loggingPaused = active;
+    }
+  }
 
-  $: interactionLogger.setOptions({ resultLimit: logResultsLimit });
-  // Practice actions during the guided tour are not logged.
-  $: interactionLogger.setPaused($tour.active);
+  // Side panels shown or hidden.
+  let loggedPanels = null;
+  $: {
+    const panels = { left: !!$uiStore.isSidebarOpen, right: !!$uiStore.isSidebarRightOpen };
+    if (loggedPanels && settingsHydrated) {
+      for (const name of ['left', 'right']) {
+        if (panels[name] !== loggedPanels[name]) {
+          logEvent('other.interface.toggle_panel', name, { name, kind: panels[name] ? 'show' : 'hide', enabled: panels[name] });
+        }
+      }
+    }
+    if (settingsHydrated) loggedPanels = panels;
+  }
+
+  // Query whose results are currently in `images`; browsing events refer to it.
+  let currentQueryId = '';
+  $: eventLogger.setCurrentQueryId(currentQueryId);
+  // request JSON -> data_file, so a cache hit references the file already written.
+  const resultFileByRequest = new Map();
+  // How logged keyframes get their item and frame_t (services/logging/frameRef.js).
+  eventLogger.setMediaContext(() => ({
+    hasVideos: runtimeProfile?.media?.hasVideos !== false,
+    timeFields: visioneAPI.videoTimeReferenceFields || {},
+    lookupTime: (frameId) => visioneAPI.middleTimestampCache?.get(String(frameId))?.value
+  }));
+  eventLogger.setDescriber((entry) => describeItem(entry));
 
   // Live state the guided tour checks to know when a "do it" step is done.
   let tourSearchCount = 0;
@@ -977,55 +1038,137 @@
     const ui = get(uiStore);
     const username = String(ui?.dresUsername || '').trim();
     const memberId = String(ui?.dresMemberId || '').trim();
+    // Task type and evaluation only exist while answers are sent to DRES.
+    const challengeType = ui?.dresEnabled ? String(ui?.dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE) : '';
     return {
-      sessionId: `visione-${Date.now()}`,
-      username,
+      user: username || memberId || 'unknown-user',
       memberId,
-      challengeType: ui?.dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE,
-      teamId: '',
-      userFolder: username || memberId || 'unknown-user'
+      challengeType,
+      evaluationId: challengeType
+        ? String(getSelectedDresEvaluationIdForChallenge(ui?.dresEvaluationIdByChallenge, challengeType) || '')
+        : '',
+      settings: {
+        groupBy: ui?.viewMode,
+        sort: ui?.sortMode,
+        resultsPerGroup: ui?.resultsPerGroup,
+        dedupeResults: !!ui?.dedupeResults,
+        cacheEnabled: !!ui?.cacheEnabled,
+        queryResultK: ui?.queryResultK,
+        temporalWindowSeconds: ui?.temporalWindowSeconds,
+        temporalCandidateK: ui?.temporalCandidateK,
+        autoTranslateQueries: !!ui?.autoTranslateQueries,
+        defaultTextModel: ui?.defaultTextModel,
+        defaultImageModel: ui?.defaultImageModel,
+        relevanceFeedbackModel: ui?.relevanceFeedbackModel,
+        videoPlayerModalMode: ui?.videoPlayerModalMode,
+        logResultsLimit,
+        collection: loadedApiService.name,
+        collectionUrl: visioneAPI.baseUrl
+      }
     };
   }
 
+  let logStorageLabel = '';
+  let logFolderName = '';
+  const formatMegabytes = (bytes) => `${(Number(bytes) / (1024 * 1024)).toFixed(bytes > 100 * 1024 * 1024 ? 0 : 1)} MB`;
+
+  // Counts of what is still buffered in this browser (shown in Settings).
   async function refreshLogCount() {
-    logUserFolder = String(interactionLogger.getUserFolder() || 'unknown-user');
+    logUserFolder = eventLogger.getUser();
     try {
-      logCount = await interactionLogger.countForCurrentUser();
+      const status = await eventLogger.getStatus();
+      logCount = status.events + status.files;
+      logStorageLabel = status.quota ? `${formatMegabytes(status.usage)} of ${formatMegabytes(status.quota)}` : '';
+      logFolderName = await eventLogger.getSaveDirectoryName();
     } catch {
       logCount = 0;
     }
   }
+  $: if (isSettingsOpen) refreshLogCount();
 
-  // `interactionLogger.logInteractionEvent(payload).then(refreshLogCount).catch(() => {})`,
-  // repeated identically at every DRES/settings interaction-log call site below.
-  function logAndRefresh(payload) {
-    return interactionLogger.logInteractionEvent(payload).then(refreshLogCount).catch(() => {});
+  // Event fields of a keyframe: item, frame_id, frame_t and, when it belongs to
+  // the result set on screen, its queryId/rank and its displayId/position.
+  function describeItem(imgIdOrItem) {
+    const given = imgIdOrItem && typeof imgIdOrItem === 'object' ? imgIdOrItem : null;
+    const imgId = String(given ? (given.imgId || '') : (imgIdOrItem || '')).trim();
+    const resultItem = imgId && _imagesIdx.has(imgId) ? images[_imagesIdx.get(imgId)] : null;
+    const ref = eventLogger.ref(resultItem || given || imgId) || {};
+    if (!resultItem) return ref;
+    const display = displayFieldsOf(imgId, 'results');
+    return {
+      queryId: currentQueryId || undefined,
+      displayId: display.displayId,
+      ...ref,
+      rank: backendRankOf(resultItem) ?? undefined,
+      position: display.position
+    };
   }
 
-  function logBrowsingLight(type, value) {
-    interactionLogger.logInteractionEvent({
-      category: 'BROWSING',
-      type,
-      value
-    }).catch(() => {});
+  // Result file + system.query_result for an executed search.
+  function logQueryResult({ queryId, status, elapsedMs, resultSet, request, error }) {
+    if (!queryId) return;
+    const fields = { queryId, elapsedMs: Number(elapsedMs) || 0 };
+
+    if (status === 'ok' || status === 'cache') {
+      const requestKey = JSON.stringify(request);
+      const results = serializeResults(resultSet, logResultsLimit, eventLogger.getMediaContext());
+      let dataFile = status === 'cache' ? resultFileByRequest.get(requestKey) : '';
+      if (!dataFile) {
+        const timestamp = Date.now();
+        const query = classifyQuery(request);
+        dataFile = eventLogger.logFile('results', [{
+          timestamp,
+          queryId,
+          action: query.action,
+          request,
+          sortType: getResultLogSortType(),
+          source: 'rankingModel',
+          resultSetAvailability: 'all',
+          events: dresEventsOf(request, timestamp),
+          results
+        }], timestamp);
+        if (dataFile) resultFileByRequest.set(requestKey, dataFile);
+      }
+      fields.count = (findResultsArray(resultSet) || []).length;
+      fields.logged = results.length;
+      fields.data_file = dataFile;
+      currentQueryId = queryId;
+    } else if (error) {
+      fields.error = String(error);
+    }
+
+    eventLogger.logSystem('system.query_result', status, fields);
   }
 
-  function logRankedList(action, payload = '') {
-    const view = String(get(uiStore)?.layoutTab || 'View1');
-    const value = `view:${view} action:${action}${payload ? ` ${payload}` : ''}`;
-    logBrowsingLight('rankedList', value);
+  // Display file + system.display whenever the order shown in the result grid changes.
+  function logDisplay(rows) {
+    if (!currentQueryId || !Array.isArray(rows) || rows.length === 0) return;
+    writeResultsDisplay(rows);
   }
 
-  function logVideoPlayer(action, payload = '') {
-    const vid = String(videoPlayer?.videoId || '').trim();
-    const value = `action:${action}${vid ? ` video:${vid}` : ''}${payload ? ` ${payload}` : ''}`;
-    logBrowsingLight('videoPlayer', value);
+  function writeResultsDisplay(rows) {
+    const settings = get(uiStore);
+    const groupBy = String(resolveGroupByConfig(settings?.viewMode, runtimeProfile).mode || '');
+    const sort = String(resolveSortMode(settings?.sortMode) || '');
+    recordDisplay({
+      view: 'results',
+      rows,
+      contextKey: currentQueryId,
+      header: {
+        queryId: currentQueryId,
+        data_file: resultFileByRequest.get(currentRequestKey) || '',
+        groupBy,
+        sort,
+        dedupe: !!settings?.dedupeResults
+      },
+      // query: a new result set | group_by | sort | layout: another display
+      // setting changed the order (e.g. the per-group cap).
+      causeOf: (previous) => (!previous ? 'query'
+        : previous.groupBy !== groupBy ? 'group_by'
+          : previous.sort !== sort ? 'sort' : 'layout')
+    });
   }
-
-  function logSlideshow(action, payload = '') {
-    const value = `action:${action}${payload ? ` ${payload}` : ''}`;
-    logBrowsingLight('slideshow', value);
-  }
+  let currentRequestKey = '';
 
   function getResultLogSortType(settings = get(uiStore)) {
     const order = resolveSortMode(settings?.sortMode);
@@ -1134,32 +1277,28 @@
         }
       });
       translatedQueryHints = normalizeTranslationHints(hints, textareas);
+    },
 
-      const settings = get(uiStore);
+    onQuerySubmit: ({ request, trigger, origin, translation, timestamp }) => {
+      const queryId = eventLogger.nextQueryId();
+      const query = classifyQuery(request);
+      logEvent(query.action, query.value, {
+        queryId,
+        trigger,
+        origin: query.action.endsWith('.visual_similarity_query') ? origin : undefined,
+        request,
+        translation,
+        steps: query.steps,
+        modality: query.modality,
+        filters: query.filters.length ? query.filters : undefined,
+        feedback: query.feedback || undefined
+      }, timestamp);
+      return queryId;
+    },
 
-      interactionLogger.logResultSet({
-        textareas: queryTextareas,
-        relevanceFeedback,
-        resultSet,
-        source: source === 'cache' ? 'rankingModel' : 'displayModel',
-        sortType: getResultLogSortType(settings),
-        resultSetAvailability: 'all',
-        maxResults: logResultsLimit,
-        temporalWindowSeconds: Number(settings.temporalWindowSeconds) || 25200,
-        buildSearchPayload: (items, rf, windowSeconds) => visioneAPI.buildSearchPayloadForLogging(
-          items, rf, windowSeconds,
-          Number(settings.queryResultK) || APP_SETTINGS_DEFAULTS.queryResultK,
-          Number(settings.temporalCandidateK) || APP_SETTINGS_DEFAULTS.temporalCandidateK
-        ),
-        metadata: {
-          elapsedMs: Number(elapsed) || 0,
-          activeTab: settings.layoutTab,
-          viewMode: settings.viewMode,
-          sortMode: settings.sortMode,
-          translationEnabled: !!translation?.enabled,
-          translatedSteps: Number(translation?.translatedCount) || 0
-        }
-      }).then(refreshLogCount).catch(() => {});
+    onQueryResult: (result) => {
+      if (result.status === 'ok' || result.status === 'cache') currentRequestKey = JSON.stringify(result.request);
+      logQueryResult(result);
     },
 
     isRestoringFromHistory: () => isRestoringFromHistory,
@@ -1242,41 +1381,57 @@
         images = [...images];
       }
     },
-    onFrameSubmitEvent: ({ imgId, challengeType, accepted, verdict, description, reason, evaluationId }) => {
-      const payload = [
-        `imgId:${String(imgId || '')}`,
-        `challenge:${String(challengeType || get(uiStore).dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE)}`,
-        `evaluationId:${String(evaluationId || '')}`,
-        `accepted:${accepted ? 'true' : 'false'}`,
-        `verdict:${String(verdict || '')}`,
-        `reason:${String(reason || '')}`,
-        `desc:${String(description || '')}`
-      ].join(' | ');
-      logAndRefresh({
-        category: 'COOPERATION',
-        type: 'submitFrame',
-        value: payload
-      });
-    },
-    onTextSubmitEvent: ({ text, challengeType, accepted, verdict, description, evaluationId }) => {
-      const payload = [
-        `challenge:${String(challengeType || 'Q&A')}`,
-        `evaluationId:${String(evaluationId || '')}`,
-        `accepted:${accepted ? 'true' : 'false'}`,
-        `verdict:${String(verdict || '')}`,
-        `desc:${String(description || '')}`,
-        `text:${String(text || '')}`
-      ].join(' | ');
-      logAndRefresh({
-        category: 'COOPERATION',
-        type: 'submitText',
-        value: payload
-      });
-    }
   });
 
-  const submitByImgIdRaw = (imgId, fallback) => dresCtrl.submitByImgId(imgId, fallback);
-  const submitTextAnswer = (text) => dresCtrl.submitTextAnswer(text);
+  let submissionSeq = 0;
+  // Answer Submission event at the moment of the gesture, then the DRES outcome.
+  async function loggedSubmission(action, value, fields, send) {
+    submissionSeq += 1;
+    const submissionId = `s-${Date.now()}-${submissionSeq}`;
+    const start = Date.now();
+    logEvent(action, value, {
+      submissionId,
+      challengeType: getLoggerContext().challengeType || undefined,
+      ...fields
+    }, start);
+    let response = null;
+    let failure = '';
+    try {
+      response = await send();
+      return response;
+    } catch (error) {
+      failure = error?.message || String(error);
+      throw error;
+    } finally {
+      // 'not_sent': the answer never reached DRES (disabled, cancelled, no evaluation selected).
+      const status = failure ? 'error' : (response?.accepted ? 'accepted' : (response?.evaluationId ? 'rejected' : 'not_sent'));
+      eventLogger.logSystem('system.submission_result', status, {
+        submissionId,
+        verdict: response?.verdict,
+        description: failure || response?.description,
+        evaluationId: response?.evaluationId,
+        elapsedMs: Date.now() - start
+      });
+    }
+  }
+
+  const submitByImgIdRaw = (imgId, fallback, origin = 'grid') => loggedSubmission(
+    'answer_submission.frame_answer',
+    String(imgId || ''),
+    {
+      ...describeItem(fallback && typeof fallback === 'object' ? { ...fallback, imgId: String(imgId || '') } : String(imgId || '')),
+      // Submitted from the player: the playback position actually submitted.
+      t: Number.isFinite(Number(fallback?.raw?.currentTime)) ? Number(fallback.raw.currentTime) : undefined,
+      origin
+    },
+    () => dresCtrl.submitByImgId(imgId, fallback)
+  );
+  const submitTextAnswer = (text) => loggedSubmission(
+    'answer_submission.text_answer',
+    String(text || ''),
+    { text: String(text || '') },
+    () => dresCtrl.submitTextAnswer(text)
+  );
 
   async function handleTestDresConnection(e) {
     const result = await dresCtrl.testConnection(e);
@@ -1330,7 +1485,12 @@
     }, delay);
   }
 
+  let qaAgentAsked = { question: '', at: 0 };
+
   async function stopQaAgent() {
+    if (qaAgentStream?.isStreaming) {
+      logEvent('query_submission.qa_agent.stop', qaAgentAsked.question, { durationMs: qaAgentAsked.at ? Date.now() - qaAgentAsked.at : undefined });
+    }
     const requestIdToCancel = String(qaAgentRequestId || '').trim();
     if (requestIdToCancel) {
       try {
@@ -1366,6 +1526,8 @@
     qaAgentAbortController = new AbortController();
     qaAgentRequestId = '';
     qaAgentStream = { isStreaming: true, events: [], finalAnswer: '', error: '' };
+    qaAgentAsked = { question: value, at: Date.now() };
+    logEvent('query_submission.qa_agent.ask', value, { text: value }, qaAgentAsked.at);
 
     try {
       const result = await visioneAPI.streamQaAgent({
@@ -1434,7 +1596,7 @@
       openQaAnswerModal({ imgId, source, title: fallback?.title || fallback?.imgId || '' });
       return Promise.resolve({ accepted: false, verdict: '', description: 'Q&A answer dialog opened' });
     }
-    return submitByImgIdRaw(imgId, fallback);
+    return submitByImgIdRaw(imgId, fallback, source === 'video-player' ? 'player' : (source === 'submit' ? 'grid' : String(source)));
   }
 
   // Video player controller
@@ -1491,14 +1653,18 @@
     const init = async () => {
       uiStore.actions.hydrateFromSettings();
       settingsHydrated = true;
+      loadedApiService = resolveActiveApiService(get(uiStore).apiServices, get(uiStore).activeApiService, '');
       syncVisioneApiHosts(
         get(uiStore),
         resolveRuntimeProfile(activeCollectionName, get(uiStore).dresChallengeType || 'default')
       );
       // Strict startup: keep video URLs disabled until discovery resolves a profile.
       visioneAPI.setSupportsVideos(false);
-      await interactionLogger.initSession(getLoggerContext());
-      await refreshLogCount();
+      eventLogger.start(getLoggerContext());
+      logEvent('other.session.session_start', window.location.search, {
+        challengeType: getLoggerContext().challengeType,
+        evaluationId: getLoggerContext().evaluationId
+      });
       uiStore.actions.setLayoutTab('View1'); // refresh sempre View1
       await tick();
       clearInitialSidebarBootstrap();
@@ -1537,6 +1703,7 @@
       const urlState = deserializeFromURL();
       if (Object.keys(urlState).length > 0) {
         isRestoringFromHistory = true;
+        eventLogger.setNextQueryCause({ trigger: 'other.session.session_start' });
         await restoreFromURLState(urlState);
         isRestoringFromHistory = false;
       }
@@ -1547,13 +1714,34 @@
     const handlePopState = async () => {
       isRestoringFromHistory = true;
       const urlState = deserializeFromURL();
+      // The browser does not tell back from forward.
+      logEvent('traversing.session_history.history_navigation', window.location.search, { direction: 'unknown' });
+      eventLogger.setNextQueryCause({ trigger: 'traversing.session_history.history_navigation' });
       await restoreFromURLState(urlState);
       isRestoringFromHistory = false;
     };
 
+    // Whether VISIONE can be seen: the tab is hidden (another tab, window
+    // minimized, screen locked) or shown again, with how long it was hidden.
+    // Window focus is not logged: it also changes with DevTools, the address
+    // bar or the submit confirmation while the page stays in view.
+    let hiddenAt = document.hidden ? Date.now() : null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        logEvent('other.session.page_visibility', 'hidden');
+      } else {
+        const awayMs = hiddenAt === null ? undefined : Date.now() - hiddenAt;
+        hiddenAt = null;
+        logEvent('other.session.page_visibility', 'visible', { awayMs });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     init();
     window.addEventListener('popstate', handlePopState);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('popstate', handlePopState);
     };
   });
@@ -1580,6 +1768,7 @@
       : $sessionStore.rfPositive.find(r => r.index === index);
 
     if (!item?.imgId) return;
+    logFeedbackLabel('positive', item.imgId, 'feedback_list');
     sessionStore.actions.toggleRFPositive({ imgId: item.imgId, imgObj: item });
   }
 
@@ -1590,6 +1779,7 @@
       : $sessionStore.rfNegative.find(r => r.index === index);
 
     if (!item?.imgId) return;
+    logFeedbackLabel('negative', item.imgId, 'feedback_list');
     sessionStore.actions.toggleRFNegative({ imgId: item.imgId, imgObj: item });
   }
 
@@ -1621,7 +1811,7 @@
       [index]: [buildResultImageEntry(url, name || String(imgId || `Similarity ${index + 1}`), imgId || null)]
     };
 
-    setTimeout(() => triggerSearchFromQueryChange(), 0);
+    setTimeout(() => triggerSearchFromQueryChange({ trigger: 'formulation.image_input.drag_to_step' }), 0);
   }
 
   function handleCloseSimilarityStep(e) {
@@ -1645,7 +1835,7 @@
       textareas = restoreSimilarityDisabledSteps(result.textareas);
       textareaImages = result.textareaImages;
       if (shouldSearchFrom(textareas)) {
-        setTimeout(() => triggerSearchFromQueryChange(), 0);
+        setTimeout(() => triggerSearchFromQueryChange({ trigger: 'formulation.image_input.remove_image' }), 0);
       }
       return;
     }
@@ -1664,7 +1854,7 @@
     textareas = restoreSimilarityDisabledSteps(nextTextareas);
 
     if (shouldSearchFrom(textareas)) {
-      setTimeout(() => triggerSearchFromQueryChange(), 0);
+      setTimeout(() => triggerSearchFromQueryChange({ trigger: 'formulation.image_input.remove_image' }), 0);
     }
   }
 
@@ -1693,18 +1883,25 @@
     visioneAPI.defaultMetadataToRetrieve = config.defaultMetadataToRetrieve;
   }
 
-  function computeSettingsLogKey(settingsLike) {
-    const settings = settingsLike && typeof settingsLike === 'object' ? settingsLike : {};
-    return [
-      String(settings?.dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE),
-      String(!!settings?.dresEnabled),
-      String(!!settings?.autoTranslateQueries)
-    ].join('|');
+  // Another dataset means other queries: the page reloads on the new service,
+  // without the URL state, so discovery, profile, models and caches start again.
+  async function switchApiService(name) {
+    const target = resolveActiveApiService(get(uiStore).apiServices, name, VISIONE_SERVICES_URL);
+    if (target.name === loadedApiService.name) return;
+    if (!window.confirm(`Switch to the "${target.name}" collection?\nVISIONE reloads: the current query and results are cleared.`)) return;
+    logEvent('other.session.change_collection', target.name, { from: loadedApiService.name, url: target.url });
+    try {
+      await eventLogger.flush();
+    } catch {
+      // The event stays queued in memory and is lost with the page; switching matters more.
+    }
+    uiStore.actions.selectApiService(target.isDefault ? '' : target.name);
+    window.location.assign(window.location.pathname);
   }
 
   function applySettings(e) {
     const previousDresKey = computeDresEvaluationLoadKey(get(uiStore));
-    const previousLogKey = computeSettingsLogKey(get(uiStore));
+    const previousSettings = get(uiStore);
     uiStore.actions.applySettings(e.detail);
     const detail = e?.detail || {};
     const nextDresKey = computeDresEvaluationLoadKey({ ...get(uiStore), ...detail });
@@ -1714,18 +1911,19 @@
       scheduleDresEvaluationRefresh();
     }
 
-    // Most settings changes (keyframe size, virtualization threshold, ...) have
-    // nothing to do with DRES/translation and fire on every keystroke while typing —
-    // only log (and pay the IndexedDB write + count-refresh cost) when the fields
-    // this event is actually about have changed.
+    // Log only what actually changed (the modal saves on every keystroke).
+    // Secrets are never written to the log.
     const nextState = get(uiStore);
-    const nextLogKey = computeSettingsLogKey(nextState);
-    if (nextLogKey !== previousLogKey) {
-      logAndRefresh({
-        category: 'OTHER',
-        type: 'settingsUpdate',
-        value: `challenge:${String(nextState?.dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE)} dresEnabled:${nextState?.dresEnabled ? 'true' : 'false'} autoTranslate:${nextState?.autoTranslateQueries ? 'true' : 'false'}`
-      });
+    const changes = {};
+    for (const key of Object.keys(e?.detail || {})) {
+      if (/password|token/i.test(key)) continue;
+      const before = previousSettings?.[key];
+      const after = nextState?.[key];
+      if (JSON.stringify(before) !== JSON.stringify(after)) changes[key] = after;
+    }
+    if (Object.keys(changes).length > 0) {
+      logEvent('other.configuration.change_settings', Object.keys(changes).join(','), { changes });
+      eventLogger.setContext(getLoggerContext());
     }
   }
 
@@ -1743,6 +1941,11 @@
     uiStore.actions.applySettings({ slideshowModalScale: Math.max(80, Math.round(current + step)) });
   }
 
+  function logKeyframeSize(view, from, to) {
+    const leaf = `browsing.inter_video.inspection.close_up.${to > from ? 'enlarge' : 'shrink'}_keyframes`;
+    logEvent(leaf, String(to), { view, from, to });
+  }
+
   function adjustKeyframeSize(delta = 0) {
     const step = Number(delta) || 0;
     if (!step) return false;
@@ -1750,6 +1953,7 @@
     const next = current + step;
     const safe = Math.min(400, Math.max(80, Number(next) || 170));
     if (safe === current) return false;
+    logKeyframeSize('results', current, safe);
     uiStore.actions.setKeyframeSize(safe);
     return true;
   }
@@ -1761,6 +1965,7 @@
     const next = current + step;
     const safe = Math.min(400, Math.max(80, Number(next) || 170));
     if (safe === current) return false;
+    logKeyframeSize('summary', current, safe);
     uiStore.actions.setContextKeyframeSize(safe);
     return true;
   }
@@ -1788,16 +1993,11 @@
 
   function handleChangeChallengeType(e) {
     const nextType = String(e?.detail?.type || DEFAULT_DRES_CHALLENGE_TYPE);
+    const previousType = String(get(uiStore).dresChallengeType || DEFAULT_DRES_CHALLENGE_TYPE);
     uiStore.actions.setDresChallengeType(nextType);
     refreshDresEvaluationOptions().catch(() => {});
-    interactionLogger.initSession(getLoggerContext()).then(async () => {
-      await interactionLogger.logInteractionEvent({
-        category: 'OTHER',
-        type: 'challengeType',
-        value: nextType
-      });
-      await refreshLogCount();
-    }).catch(() => {});
+    logEvent('other.configuration.change_challenge', nextType, { from: previousType, to: nextType });
+    eventLogger.setContext(getLoggerContext());
   }
 
   function handleSetEvaluationId(e) {
@@ -1806,6 +2006,11 @@
     if (!evaluationId) return;
 
     uiStore.actions.setDresEvaluationId(challengeType, evaluationId);
+    logEvent('other.configuration.select_evaluation', evaluationId, {
+      evaluationId,
+      name: String(dresEvaluationOptions.find((o) => String(o?.id || '') === evaluationId)?.name || '')
+    });
+    eventLogger.setContext(getLoggerContext());
   }
 
   function handleToggleAutoTranslate() {
@@ -1819,57 +2024,66 @@
 
     toasts.info(next ? 'Auto-translate enabled.' : 'Auto-translate disabled.');
 
-    logAndRefresh({
-      category: 'OTHER',
-      type: 'autoTranslateToggle',
-      value: next ? 'enabled' : 'disabled'
-    });
+    logEvent('formulation.text_input.toggle_auto_translate', String(next), { enabled: next });
   }
 
-  async function handleExportLogs() {
-    if (!get(uiStore).dresEnabled) {
-      toasts.info('Enable DRES submit in Settings to export logs.');
-      return;
-    }
+  function describeSave(result) {
+    const parts = [`${result.segments} session segment${result.segments === 1 ? '' : 's'}`, `${result.files} files`];
+    return `Logs saved to folder "${result.folder}" (${parts.join(', ')}).`;
+  }
 
+  // Move the buffered logs to disk. `interactive` may ask for the folder.
+  async function saveLogsToDisk({ interactive = false, forcePick = false, quiet = false } = {}) {
+    const result = await eventLogger.saveToDisk({ interactive, forcePick });
+    if (result.status === 'saved') toasts.success(describeSave(result));
+    else if (result.status === 'error') toasts.error(`Saving logs failed: ${result.error}. They are kept in the browser.`);
+    else if (!quiet && result.status === 'empty') toasts.info('No new logs to save.');
+    else if (!quiet && result.status === 'no-folder') toasts.info('No log folder selected. Logs are kept in the browser.');
+    return result;
+  }
+
+  // "Save logs" in Settings: folder when the browser supports it, otherwise one bundle file.
+  async function handleExportLogs(e) {
     isExportingLogs = true;
     try {
-      const result = await interactionLogger.exportForCurrentUser();
-      await refreshLogCount();
-      if (!result?.exported) {
-        if (result?.mode === 'cancelled') {
-          toasts.info('Log export cancelled.');
+      if (eventLogger.supportsDirectoryAccess()) {
+        const result = await saveLogsToDisk({ interactive: true, forcePick: !!e?.detail?.changeFolder });
+        logEvent('other.interface.manage_logs', e?.detail?.changeFolder ? 'change_folder' : 'save', { kind: e?.detail?.changeFolder ? 'change_folder' : 'save', count: result.files });
+      } else {
+        const bundle = await eventLogger.exportBundle();
+        const fileCount = Object.keys(bundle?.files || {}).length;
+        if (!fileCount) {
+          toasts.info('No logs to export.');
           return;
         }
-        toasts.info('No local logs available to export.');
-        return;
-      }
-      if (result.mode === 'directory') {
-        toasts.success(`Exported ${result.exported} log files in folder ${result.userFolder}`);
-      } else {
-        toasts.warning(`Directory export unavailable. Downloaded fallback file with ${result.exported} logs.`);
+        const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `visione_logs_${eventLogger.getUser()}_${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        logEvent('other.interface.manage_logs', 'export', { kind: 'export', count: fileCount });
+        toasts.warning(`This browser cannot write to a folder: downloaded one bundle with ${fileCount} files. Expand it with docs/logging/tools/unpack-bundle.mjs. Logs stay in the browser until you delete them.`);
       }
     } catch (error) {
       toasts.error(`Log export failed: ${error?.message || String(error)}`);
     } finally {
       isExportingLogs = false;
+      await refreshLogCount();
     }
   }
 
   async function handleDeleteLogs() {
-    if (!get(uiStore).dresEnabled) {
-      toasts.info('Enable DRES submit in Settings to manage logs.');
-      return;
-    }
-
     if (logCount <= 0) {
-      toasts.info('No local logs to delete.');
+      toasts.info('No buffered logs to delete.');
       return;
     }
 
-    const userFolder = String(interactionLogger.getUserFolder() || 'unknown-user');
     const firstConfirm = window.confirm(
-      `Delete ${logCount} local logs for user folder "${userFolder}"? This cannot be undone.`
+      `Delete the ${logCount} log records still buffered in this browser? Files already saved to disk are not touched. This cannot be undone.`
     );
     if (!firstConfirm) return;
 
@@ -1884,9 +2098,11 @@
 
     isDeletingLogs = true;
     try {
-      const result = await interactionLogger.deleteForCurrentUser();
+      await eventLogger.deleteBuffered();
+      resultFileByRequest.clear();
+      logEvent('other.interface.manage_logs', 'delete', { kind: 'delete', count: logCount });
       await refreshLogCount();
-      toasts.success(`Deleted ${result?.deleted || 0} local logs.`);
+      toasts.success('Buffered logs deleted.');
     } catch (error) {
       toasts.error(`Log deletion failed: ${error?.message || String(error)}`);
     } finally {
@@ -1965,6 +2181,54 @@
     return mode === 'slideshow';
   }
 
+  let playerOpenedAt = 0;
+  let pendingViewerOrigin = '';
+  let pendingSummaryOrigin = '';
+  const summaryScopeLabel = (scope) => (String(scope || '').toLowerCase() === 'day'
+    ? 'day'
+    : (runtimeProfile?.media?.hasVideos === false ? 'hour' : 'video'));
+
+  // Close events are logged from the open/closed state itself, because a
+  // viewer can be closed in several ways (button, Esc, another viewer, reset).
+  function createOpenWatcher(onClose) {
+    let openedAt = 0;
+    let context = null;
+    return (isOpen, currentContext) => {
+      if (isOpen) {
+        if (!openedAt) openedAt = Date.now();
+        context = currentContext;
+      } else if (openedAt) {
+        onClose(context, Date.now() - openedAt);
+        openedAt = 0;
+        context = null;
+      }
+    };
+  }
+  // item/frame_id/frame_t of a keyframe, with the metadata of the result item when it is one.
+  function refOf(imgId) {
+    const id = String(imgId || '').trim();
+    return eventLogger.ref(_imagesIdx.has(id) ? images[_imagesIdx.get(id)] : id) || {};
+  }
+
+  const watchImageViewer = createOpenWatcher((imgId, durationMs) => {
+    logEvent('browsing.inter_video.inspection.image_viewer.close', String(imgId || ''), { ...refOf(imgId), durationMs });
+  });
+  const watchVideoPlayer = createOpenWatcher((videoId, durationMs) => {
+    logEvent('browsing.intra_video.video_player.close', String(videoId || ''), { ...eventLogger.sequenceRef(videoId), viewer: 'video', durationMs });
+  });
+  const watchSlideshow = createOpenWatcher((videoId, durationMs) => {
+    logEvent('browsing.intra_video.video_player.close', String(videoId || ''), { ...eventLogger.sequenceRef(videoId), viewer: 'slideshow', durationMs });
+  });
+  const watchVideoSummary = createOpenWatcher((ctx, durationMs) => {
+    logEvent('browsing.intra_video.summary_inspection.close', String(ctx?.videoId || ''), {
+      ...eventLogger.sequenceRef(ctx?.videoId), scope: summaryScopeLabel(ctx?.scope), durationMs
+    });
+  });
+  $: watchImageViewer($searchModal.isOpen, $searchModal.selected?.imgId);
+  $: watchVideoPlayer(isVideoPlayerOpen, videoPlayer?.videoId);
+  $: watchSlideshow(isSlideshowOpen, slideshowPlayer?.videoId);
+  $: watchVideoSummary(isVideoSummaryModalOpen, activeVideoSummaryContext);
+
   async function openVideoPlayerBy(imgId, videoId, startAt, item = null, options = {}) {
     const normalizedVideoId = normalizeVideoId(videoId || extractVideoIdFromImageId(imgId));
     const normalizedImgId = String(imgId || '');
@@ -1988,7 +2252,10 @@
         highlightedKeyframes: videoPlayerCtrl.getHighlightedKeyframesForVideo(normalizedVideoId)
       };
       isSlideshowOpen = true;
-      logSlideshow('open', `imgId:${normalizedImgId} video:${normalizedVideoId}`);
+      playerOpenedAt = Date.now();
+      logEvent('browsing.intra_video.video_player.open', normalizedVideoId, {
+        ...describeItem({ ...sourceItem, imgId: normalizedImgId }), ...eventLogger.sequenceRef(normalizedVideoId), viewer: 'slideshow'
+      });
       return;
     }
 
@@ -2000,12 +2267,96 @@
       return;
     }
     isVideoPlayerOpen = true;
-    logVideoPlayer('open', `imgId:${String(imgId || '')} start:${Number(startAt || 0)}`);
+    playerOpenedAt = Date.now();
+    // frame_t: the keyframe the player was opened from; t: where playback actually starts (e.g. its shot start).
+    const playbackStart = Number(videoPlayer?.startTime ?? startAt);
+    logEvent('browsing.intra_video.video_player.open', normalizedVideoId, {
+      ...describeItem({ ...sourceItem, imgId: normalizedImgId }),
+      ...eventLogger.sequenceRef(normalizedVideoId),
+      t: Number.isFinite(playbackStart) ? Math.round(playbackStart * 1000) / 1000 : 0,
+      viewer: 'video'
+    });
+  }
+
+  // Maps the actions emitted by VideoPlayerModal to the Video Player leaves.
+  function logPlayerAction(d) {
+    const videoId = String(videoPlayer?.videoId || '');
+    const video = eventLogger.sequenceRef(videoId);
+    const action = String(d.action || '');
+    const t = toPlaybackSeconds(d.currentTime) ?? 0;
+    const base = 'browsing.intra_video.video_player';
+    if (action === 'play' || action === 'pause') {
+      logEvent(`${base}.${action}`, videoId, { ...video, t });
+    } else if (action.startsWith('seek')) {
+      const via = { seekTimeline: 'timeline', seekKeyframe: 'keyframe', seekWheel: 'wheel' }[action] || 'key';
+      // A seek to a keyframe of the strip also names that keyframe.
+      const keyframe = d.imgId ? refOf(d.imgId) : {};
+      // The keyframes of the strip carry their own time: the target of the seek.
+      const frameT = keyframe.frame_t ?? (action === 'seekKeyframe' ? toPlaybackSeconds(d.targetTime) : undefined);
+      logEvent(`${base}.seek`, videoId, { ...video, frame_id: keyframe.frame_id, frame_t: frameT, from_t: t, t: toPlaybackSeconds(d.targetTime) ?? t, via });
+    } else if (action === 'speedChange') {
+      logEvent(`${base}.change_speed`, String(d.playbackRate ?? ''), { ...video, to: Number(d.playbackRate) });
+    } else if (action === 'mute' || action === 'unmute') {
+      logEvent(`${base}.change_volume`, action === 'mute' ? 'muted' : 'unmuted', { ...video, to: action === 'mute' ? 'muted' : 'unmuted' });
+    } else if (action === 'frameStep') {
+      // A held key or button repeats quickly: one event per burst.
+      burst('frameStep', { from: t, direction: d.direction < 0 ? 'previous' : 'next' }, { to: toPlaybackSeconds(d.targetTime) ?? t }, (b) => {
+        logEvent(`${base}.frame_step`, videoId, { ...video, from_t: b.from, t: b.to, count: b.count, direction: b.direction }, b.startedAt);
+      });
+    } else if (action === 'volume') {
+      // Dragging the slider fires continuously: one event when it settles.
+      burst('volume', { from: Number(d.previousVolume) }, { to: Number(d.volume) }, (b) => {
+        logEvent(`${base}.change_volume`, String(b.to), { ...video, from: b.from, to: b.to }, b.startedAt);
+      });
+    }
+  }
+
+  // Playback position in seconds, rounded to the millisecond.
+  function toPlaybackSeconds(value) {
+    if (value === null || value === undefined || value === '') return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 1000) / 1000 : undefined;
+  }
+
+  // Collapses a rapid series of the same action into one log event: `first`
+  // is kept from the first call, `last` from the latest, and `flush` runs
+  // 400 ms after the series stops.
+  const bursts = new Map();
+  function burst(key, first, last, flush) {
+    const current = bursts.get(key);
+    if (current) clearTimeout(current.timer);
+    const state = current
+      ? { ...current.state, ...last, count: current.state.count + 1 }
+      : { ...first, ...last, count: 1, startedAt: Date.now() };
+    const timer = setTimeout(() => { bursts.delete(key); flush(state); }, 400);
+    bursts.set(key, { state, timer });
+  }
+
+  // Maps the actions emitted by SlideshowModal to the Slideshow leaves.
+  function logSlideshowAction(d) {
+    const videoId = String(slideshowPlayer?.videoId || '');
+    const sequence = eventLogger.sequenceRef(videoId);
+    const imgId = String(d.imgId || '');
+    const shown = { ...refOf(imgId), ...sequence };
+    const action = String(d.action || '');
+    const base = 'browsing.intra_video.slideshow';
+    // 1-based position of the keyframe in the slideshow.
+    const index = Number.isFinite(Number(d.currentIndex)) ? Number(d.currentIndex) + 1 : undefined;
+    if (action === 'play' || action === 'pause') {
+      logEvent(`${base}.autoplay`, action === 'play' ? 'on' : 'off', { ...sequence, kind: action === 'play' ? 'on' : 'off', enabled: action === 'play' });
+    } else if (action === 'speedChange') {
+      logEvent(`${base}.autoplay`, String(d.intervalMs ?? ''), { ...sequence, kind: 'delay', to: Number(d.intervalMs) });
+    } else if (action === 'seekKeyframe' || action === 'seek' || (action === 'seekTimeline' && !d.offset)) {
+      logEvent(`${base}.jump`, imgId, { ...shown, to: index, via: action === 'seekKeyframe' ? 'keyframe' : 'timeline' });
+    } else {
+      // prev / next / autoplay / timeline arrow keys / image viewer arrows
+      const via = { prev: 'button', next: 'button', autoplay: 'autoplay', seekTimeline: 'timeline', imageModalNavigate: 'image_viewer' }[action] || 'button';
+      logEvent(`${base}.step`, imgId, { ...shown, to: index, direction: Number(d.offset) < 0 ? 'previous' : 'next', via });
+    }
   }
 
   function handleSubmitFrameFromPlayer(e) {
     const { imgId, videoId, dataUrl, currentTime } = e.detail || {};
-    logVideoPlayer('submitFrame', `imgId:${String(imgId || '')} t:${Number(currentTime || 0).toFixed(3)}`);
     submitByImgId(imgId, {
       imgId,
       videoId,
@@ -2021,15 +2372,20 @@
   function openModal(index) {
     const item = images[index];
     if (item) {
+      const alreadyShown = $searchModal.isOpen && String($searchModal.selected?.imgId || '') === String(item?.imgId || '');
       searchModal.open(item);
       lastViewedSearchIndex = index;
-      logRankedList('openResult', `index:${index} imgId:${String(item?.imgId || '')}`);
+      if (!alreadyShown) {
+        logEvent('browsing.inter_video.inspection.image_viewer.open', String(item?.imgId || ''), {
+          ...describeItem(item), origin: pendingViewerOrigin || 'grid'
+        });
+      }
+      pendingViewerOrigin = '';
       tick().then(() => ui.scrollToImage(imagesContainer, index));
     }
   }
 
   const closeModal = () => {
-    logRankedList('closeResult');
     searchModal.close({ keepSelection: true });
   };
 
@@ -2054,7 +2410,16 @@
       const targetItem = images[targetIndex];
       searchModal.select(targetItem);
       lastViewedSearchIndex = targetIndex;
-      logRankedList('navigate', `from:${currentIndex} to:${targetIndex} mode:${toFirstOfRow ? 'row' : 'linear'}`);
+      // With the viewer closed the arrow keys only move the selection in the grid.
+      const leaf = $searchModal.isOpen
+        ? 'browsing.inter_video.inspection.image_viewer.navigate'
+        : 'browsing.inter_video.inspection.move_selection';
+      logEvent(leaf, String(targetItem?.imgId || ''), {
+        ...describeItem(targetItem),
+        // frame_id of the keyframe shown before.
+        from: $searchModal.isOpen ? String(images[currentIndex]?.imgId || '') : undefined,
+        direction: offset < 0 ? 'previous' : 'next'
+      });
       tick().then(() => ui.scrollToImage(imagesContainer, targetIndex));
     }
   }
@@ -2081,6 +2446,7 @@ function handleViewSubmitted() {
 
     const result = sessionStore.actions.addSubmittedToRFPositive();
     const addedCount = Number(result?.addedCount || 0);
+    logEvent('formulation.state_based.relevance_feedback.add_submitted_positives', String(addedCount), { count: addedCount });
     if (addedCount > 0) {
       toasts.success(`Added ${addedCount} submitted frame${addedCount === 1 ? '' : 's'} to positive RF`);
     } else {
@@ -2100,18 +2466,32 @@ function handleViewSubmitted() {
   // ---------------------------
   // RF helpers
   // ---------------------------
-  function addRFPositiveByImg(imgId, fallback = null) {
+  // The store toggles: labelling an already labelled keyframe removes the label.
+  function logFeedbackLabel(polarity, imgId, origin) {
+    const id = String(imgId || '');
+    const labelled = (polarity === 'positive' ? rfPositive : rfNegative) || [];
+    const base = 'formulation.state_based.relevance_feedback';
+    if (labelled.some((r) => String(r?.imgId || '') === id)) {
+      logEvent(`${base}.remove_label`, id, { ...refOf(id), polarity, origin });
+    } else {
+      logEvent(`${base}.add_${polarity}`, id, { ...describeItem(id), origin });
+    }
+  }
+
+  function addRFPositiveByImg(imgId, fallback = null, origin = undefined) {
     const fromSearch = images.find(i => i.imgId === imgId);
     const imgObj = fromSearch || ui.ensureImgObj(imgId, fallback);
     if (!imgObj) return;
+    logFeedbackLabel('positive', imgId, origin);
 
     sessionStore.actions.toggleRFPositive({ imgId, imgObj });
   }
 
-  function addRFNegativeByImg(imgId, fallback = null) {
+  function addRFNegativeByImg(imgId, fallback = null, origin = undefined) {
     const fromSearch = images.find(i => i.imgId === imgId);
     const imgObj = fromSearch || ui.ensureImgObj(imgId, fallback);
     if (!imgObj) return;
+    logFeedbackLabel('negative', imgId, origin);
 
     sessionStore.actions.toggleRFNegative({ imgId, imgObj });
   }
@@ -2149,7 +2529,7 @@ function handleViewSubmitted() {
       : payloadOrEvent;
     const textareasOverride = Array.isArray(payload?.textareas) ? payload.textareas : null;
     searchTextareasSnapshot = getTextareasForSearch(textareasOverride || textareas);
-    return searchController.runSearch({ textareasOverride });
+    return searchController.runSearch({ textareasOverride, ...eventLogger.takeQueryCause() });
   }
 
   async function runSearchImmediate(payloadOrEvent = null) {
@@ -2158,10 +2538,12 @@ function handleViewSubmitted() {
       : payloadOrEvent;
     const textareasOverride = Array.isArray(payload?.textareas) ? payload.textareas : null;
     searchTextareasSnapshot = getTextareasForSearch(textareasOverride || textareas);
-    return searchController.runSearchImmediate({ textareasOverride });
+    return searchController.runSearchImmediate({ textareasOverride, ...eventLogger.takeQueryCause() });
   }
 
-  function triggerSearchFromQueryChange() {
+  // `cause`: why this search runs, logged with the query (see eventLogger.setNextQueryCause).
+  function triggerSearchFromQueryChange(cause = null) {
+    if (cause) eventLogger.setNextQueryCause(cause);
     if (typeof searchViewRef?.triggerSearchLikeButton === 'function') {
       searchViewRef.triggerSearchLikeButton();
       return;
@@ -2172,6 +2554,9 @@ function handleViewSubmitted() {
   function updateTextareaModel(index, model, kind) {
     if (!get(uiStore).modelSelectionPerStepEnabled) return;
     const targetField = kind === 'image' ? 'imageModel' : 'textModel';
+    if (String(textareas[index]?.[targetField] || '') !== String(model || '')) {
+      logEvent('formulation.model_selection.change_model', String(model || ''), { step: index + 1, kind: kind === 'image' ? 'image' : 'text' });
+    }
     textareas = textareas.map((t, idx) => (idx === index ? { ...t, [targetField]: model } : t));
   }
 
@@ -2222,18 +2607,28 @@ function handleViewSubmitted() {
       scope: normalizedScope
     };
 
+    const summaryStart = Date.now();
+    logEvent('browsing.inter_video.load_video_summary', normalizedVideoId, {
+      ...describeItem(normalizedHighlight || ''),
+      ...eventLogger.sequenceRef(normalizedVideoId),
+      scope: summaryScopeLabel(normalizedScope),
+      origin: pendingSummaryOrigin || undefined
+    }, summaryStart);
+    pendingSummaryOrigin = '';
     await videoController.openVideoSummary(normalizedVideoId, normalizedHighlight, normalizedScope);
-    logAndRefresh({
-      category: 'BROWSING',
-      type: 'contextView',
-      value: `${normalizedScope};${normalizedVideoId}${normalizedHighlight ? `;${normalizedHighlight}` : ''}`
+    eventLogger.logSystem('system.summary_loaded', view2Error ? 'error' : 'ok', {
+      ...eventLogger.sequenceRef(normalizedVideoId),
+      scope: summaryScopeLabel(normalizedScope),
+      count: Array.isArray(view2Frames) ? view2Frames.length : 0,
+      elapsedMs: Date.now() - summaryStart
     });
   }
 
   // ---------------------------
   // Similarity
   // ---------------------------
-  function addSimilarityAsSearchStep(baseImgId, frame = null) {
+  // `origin`: UI element of this one-gesture similarity search (logged with the query).
+  function addSimilarityAsSearchStep(baseImgId, frame = null, origin = 'grid') {
     const imgId = String(baseImgId || "").trim();
     if (!imgId) return;
 
@@ -2310,26 +2705,34 @@ function handleViewSubmitted() {
 
     uiStore.actions.setLayoutTab("View1");
     toasts.info(existingSimilarityIndex >= 0 ? "Similarity image replaced in query step" : "Similarity added as new query step");
-    setTimeout(() => triggerSearchFromQueryChange(), 0);
+    setTimeout(() => triggerSearchFromQueryChange({ origin }), 0);
   }
 
   // ---------------------------
   // Textareas ops (delegated to textareaController)
   // ---------------------------
   function addTextarea(index) {
+    const stepsBefore = textareas.length;
     textareas = _addTextarea(textareas, index).map((t) => normalizeTextareaModels(t));
+    if (textareas.length > stepsBefore) {
+      const newStep = Number.isInteger(index) ? Math.min(index + 1, textareas.length - 1) : textareas.length - 1;
+      logEvent('formulation.query_steps.add_step', String(newStep + 1), { step: newStep + 1 });
+    }
     toasts.info("New query step added");
   }
 
   function removeTextarea(index) {
     const previousTextareas = textareas;
     const result = _removeTextarea(textareas, index, textareaImages);
+    if (result.textareas !== previousTextareas) {
+      logEvent('formulation.query_steps.remove_step', String(previousTextareas[index]?.value || ''), { step: index + 1 });
+    }
     textareas = result.textareas;
     textareaImages = result.textareaImages;
     if (result.shouldSearch) {
       toasts.info("Query step removed, updating results...");
       setTimeout(() => {
-        triggerSearchFromQueryChange();
+        triggerSearchFromQueryChange({ trigger: 'formulation.query_steps.remove_step' });
       }, 0);
     } else if (result.textareas !== previousTextareas) {
       toasts.info("Query step removed");
@@ -2352,6 +2755,7 @@ function handleViewSubmitted() {
     }
 
     textareas = next;
+    logEvent('formulation.query_steps.toggle_step', String(!!next[index].enabled), { step: index + 1, enabled: !!next[index].enabled });
     toasts.info(`Query step ${index + 1} ${status}`);
 
     // TextareasManager dispatches a search event on toggle via
@@ -2361,6 +2765,7 @@ function handleViewSubmitted() {
   function swapTextareas(indexA, indexB, mode = "swap") {
     const result = _swapTextareas(textareas, textareaImages, indexA, indexB, mode);
     if (!result) return;
+    logEvent('formulation.query_steps.reorder_step', `${indexA + 1}->${indexB + 1}`, { from: indexA + 1, to: indexB + 1, kind: mode === 'move' ? 'move' : 'swap' });
     textareas = result.textareas;
     textareaImages = result.textareaImages;
     tourReorderCount += 1;
@@ -2383,11 +2788,23 @@ function handleViewSubmitted() {
   // Reset search session (preserva settings utente)
   // ---------------------------
   async function resetApp() {
+    // Every reset (about once per task) moves the buffered logs to disk. The
+    // folder is asked for here, before the confirm dialog, while the click
+    // still counts as a user gesture; later resets reuse it silently.
+    // Without DRES the folder is never asked for: logs stay in the browser
+    // until saved from Settings.
+    const canSaveLogs = !$tour.active && eventLogger.supportsDirectoryAccess();
+    if (canSaveLogs && get(uiStore).dresEnabled && !(await eventLogger.hasSaveDirectory())) {
+      await eventLogger.prepareSaveDirectory();
+    }
+
     const ok = window.confirm(
       "Reset current search session? This will clear queries, results, RF and submitted items, but keep your app settings."
     );
     if (!ok) return;
     tourResetCount += 1;
+    logEvent('query_submission.reset.reset_application', '');
+    currentQueryId = '';
 
     try {
       await stopQaAgent();
@@ -2437,6 +2854,8 @@ function handleViewSubmitted() {
     sessionResetKey += 1;
     queryStateRevision += 1;
     toasts.success("🔄 Search session cleared (settings preserved)");
+
+    if (canSaveLogs) saveLogsToDisk({ quiet: true });
   }
 
   // ---------------------------
@@ -2463,7 +2882,11 @@ function handleViewSubmitted() {
     ];
     const changed = !_displayRowsDeps || nextDeps.some((v, i) => v !== _displayRowsDeps[i]);
     if (changed) {
+      // Another grouping or sorting reorders the whole grid: the old scroll
+      // offset would land on unrelated results, so start again from the top.
+      const reordered = !!_displayRowsDeps && (nextDeps[1] !== _displayRowsDeps[1] || nextDeps[2] !== _displayRowsDeps[2]);
       _displayRowsDeps = nextDeps;
+      if (reordered) resetSearchScroll();
       displayRows = buildRows(images, {
         viewMode: nextDeps[1],
         sortMode: nextDeps[2],
@@ -2482,7 +2905,9 @@ function handleViewSubmitted() {
     textareas = _loadExampleQuery(queries).map((t) => normalizeTextareaModels(t));
     queryStateRevision += 1;
     toasts.info("Example loaded! Running search...");
-    setTimeout(() => triggerSearchFromQueryChange(), 300);
+    const exampleSteps = (Array.isArray(queries) ? queries : [queries]).map((q) => String(q || '').trim()).filter(Boolean);
+    logEvent('traversing.saved_queries.load_example', exampleSteps.join(' >> '), { steps: exampleSteps.length });
+    setTimeout(() => triggerSearchFromQueryChange({ trigger: 'traversing.saved_queries.load_example' }), 300);
   }
 
 </script>
@@ -2522,24 +2947,26 @@ function handleViewSubmitted() {
   onFocusQuery={focusSearchBox}
   onRFPositiveSelected={() => {
     const item = getSelectedItemForShortcuts();
-    if (item?.imgId) addRFPositiveByImg(item.imgId, item);
+    if (item?.imgId) addRFPositiveByImg(item.imgId, item, 'keyboard');
   }}
   onRFNegativeSelected={() => {
     const item = getSelectedItemForShortcuts();
-    if (item?.imgId) addRFNegativeByImg(item.imgId, item);
+    if (item?.imgId) addRFNegativeByImg(item.imgId, item, 'keyboard');
   }}
   onSimilaritySelected={() => {
     const item = getSelectedItemForShortcuts();
-    if (item?.imgId) addSimilarityAsSearchStep(item.imgId, item);
+    if (item?.imgId) addSimilarityAsSearchStep(item.imgId, item, 'keyboard');
   }}
   onVideoSummarySelected={() => {
     const item = getSelectedItemForShortcuts();
     if (!item?.imgId) return;
+    pendingSummaryOrigin = 'keyboard';
     const videoId = resolveVideoId(item.imgId, item.videoId).videoId;
     openVideoSummary(videoId, item.imgId);
   }}
   onOpenAtSelected={() => {
     if ($searchModal.isOpen) return;
+    pendingViewerOrigin = 'keyboard';
     openModal(lastViewedSearchIndex);
   }}
   onNavigateImage={(offset, toFirstOfRow = false) => navigateImage(offset, toFirstOfRow)}
@@ -2590,28 +3017,18 @@ function handleViewSubmitted() {
   showSubmitUI={$uiStore.dresEnabled}
   challengeType={$uiStore.dresChallengeType}
   on:playerAction={(e) => {
-    const d = e?.detail || {};
-    const action = String(d.action || 'unknown');
-    const t = Number(d.currentTime || 0);
-    const extra = [
-      d.targetTime != null ? `target:${Number(d.targetTime).toFixed(3)}` : '',
-      d.playbackRate != null ? `speed:${Number(d.playbackRate)}` : ''
-    ].filter(Boolean).join(' ');
-    logVideoPlayer(action, `t:${t.toFixed(3)} ${extra}`.trim());
+    logPlayerAction(e?.detail || {});
   }}
   on:submitFrame={handleSubmitFrameFromPlayer}
   on:captureForSimilarity={(e) => {
-    const t = Number(e?.detail?.currentTime || 0);
-    logVideoPlayer('captureForSimilarity', `t:${t.toFixed(3)}`);
     isVideoPlayerOpen = false;
     addSimilarityAsSearchStep(e.detail.imgId, {
       imgId: e?.detail?.imgId,
       url: e?.detail?.dataUrl || '',
       title: e?.detail?.imgId || 'Similarity'
-    });
+    }, 'player');
   }}
   on:close={() => {
-    logVideoPlayer('close');
     isVideoPlayerOpen = false;
   }}
 />
@@ -2652,7 +3069,7 @@ function handleViewSubmitted() {
       imageUrl: String(frameFromEvent?.imageUrl || eventUrl).trim(),
       thumbnailUrl: String(frameFromEvent?.thumbnailUrl || eventUrl).trim(),
       title: String(frameFromEvent?.title || e?.detail?.imgId || 'Similarity').trim()
-    });
+    }, 'slideshow');
   }}
   on:videoSummary={(e) => {
     const imgId = String(e?.detail?.imgId || e?.detail?.img?.imgId || '');
@@ -2668,6 +3085,7 @@ function handleViewSubmitted() {
   }}
   on:adjustScale={(e) => adjustSlideshowModalScale(e?.detail?.delta)}
   on:adjustImageScale={(e) => adjustImageModalScale(e?.detail?.delta)}
+  on:playerAction={(e) => logSlideshowAction(e?.detail || {})}
   on:close={() => {
     isSlideshowOpen = false;
   }}
@@ -2695,7 +3113,7 @@ function handleViewSubmitted() {
   }}
   on:similarity={(e) => {
     closePinnedImageModal();
-    addSimilarityAsSearchStep(e.detail.imgId, e.detail.img ?? null);
+    addSimilarityAsSearchStep(e.detail.imgId, e.detail.img ?? null, 'pinned');
   }}
   on:rfPositive={(e) => addRFPositiveByImg(e.detail.img.imgId, e.detail.img)}
   on:rfNegative={(e) => addRFNegativeByImg(e.detail.img.imgId, e.detail.img)}
@@ -2737,7 +3155,7 @@ function handleViewSubmitted() {
   onOpenPinned={openPinnedVideoSummary}
   onUnpinPinned={unpinVideoSummary}
   onVideoSummary={(vid, imgId) => openVideoSummary(vid, imgId)}
-  onSimilarity={(imgId, img) => addSimilarityAsSearchStep(imgId, img)}
+  onSimilarity={(imgId, img) => addSimilarityAsSearchStep(imgId, img, 'summary')}
   onPinImage={pinImage}
   {isImagePinned}
   onAdjustContextKeyframeSize={adjustContextKeyframeSize}
@@ -2758,8 +3176,9 @@ function handleViewSubmitted() {
   resultsAutoFit={$uiStore.resultsAutoFit}
   cacheEnabled={$uiStore.cacheEnabled}
   dedupeResults={$uiStore.dedupeResults}
-  apiServicesHostOverrideEnabled={$uiStore.apiServicesHostOverrideEnabled}
-  apiServicesHost={$uiStore.apiServicesHost}
+  apiServices={$uiStore.apiServices}
+  activeApiService={$uiStore.activeApiService}
+  loadedApiService={loadedApiService.name}
   dataserverHostOverrideEnabled={$uiStore.dataserverHostOverrideEnabled}
   dataserverHost={$uiStore.dataserverHost}
   justifyResultRows={$uiStore.justifyResultRows}
@@ -2780,6 +3199,9 @@ function handleViewSubmitted() {
   {logUserFolder}
   {isExportingLogs}
   {isDeletingLogs}
+  {logStorageLabel}
+  {logFolderName}
+  logFolderSupported={eventLogger.supportsDirectoryAccess()}
   aiServicesToken={$uiStore.aiServicesToken}
   autoTranslateQueries={$uiStore.autoTranslateQueries}
   showAutoTranslateToggle={$uiStore.showAutoTranslateToggle}
@@ -2818,6 +3240,10 @@ function handleViewSubmitted() {
   {pinnedVideoSummaries}
   {pinnedImages}
   {activePinnedSummaryKey}
+  apiServices={$uiStore.apiServices}
+  activeApiService={loadedApiService.name}
+  defaultApiServiceUrl={VISIONE_SERVICES_URL}
+  on:selectApiService={(e) => switchApiService(e.detail.name)}
   on:change={(e) => uiStore.actions.setLayoutTab(e.detail.tab)}
   on:toggleSidebar={() => uiStore.actions.toggleSidebar()}
   on:toggleRightSidebar={() => uiStore.actions.toggleRightSidebar()}
@@ -2933,6 +3359,8 @@ function handleViewSubmitted() {
         }}
         onRunSearch={runSearch}
         onClearResults={() => {
+          logEvent('query_submission.reset.clear_results', '', { queryId: currentQueryId || undefined });
+          currentQueryId = '';
           searchResultSet = null;
           searchError = null;
           images = [];
@@ -2944,12 +3372,17 @@ function handleViewSubmitted() {
         onAddSubmittedToRFPositive={addSubmittedToRFPositive}
         on:updateRFEnabled={(e) => {
           rfEnabled = !!e?.detail?.enabled;
-          setTimeout(() => runSearchImmediate(), 0);
+          const leaf = 'formulation.state_based.relevance_feedback.toggle_feedback';
+          logEvent(leaf, String(rfEnabled), { enabled: rfEnabled });
+          setTimeout(() => { eventLogger.setNextQueryCause({ trigger: leaf }); runSearchImmediate(); }, 0);
         }}
         on:updateRFMethod={(e) => {
           const next = String(e?.detail?.method || '').trim().toLowerCase();
+          const previousMethod = rfMethod;
           rfMethod = RF_METHODS.includes(next) ? next : DEFAULT_RF_METHOD;
-          setTimeout(() => runSearchImmediate(), 0);
+          const leaf = 'formulation.state_based.relevance_feedback.change_method';
+          logEvent(leaf, rfMethod, { name: rfMethod, from: previousMethod });
+          setTimeout(() => { eventLogger.setNextQueryCause({ trigger: leaf }); runSearchImmediate(); }, 0);
         }}
 
         onOpenFromRF={(idx) => {
@@ -2972,7 +3405,7 @@ function handleViewSubmitted() {
         addRFNegativeByImg={addRFNegativeByImg}
         submitByImgId={submitByImgId}
         onVideoSummary={(vid, imgId) => openVideoSummary(vid, imgId)}
-        onSimilarity={(imgId, img) => addSimilarityAsSearchStep(imgId, img)}
+        onSimilarity={(imgId, img, origin) => addSimilarityAsSearchStep(imgId, img, origin || 'grid')}
         onPinImage={pinImage}
         {isImagePinned}
         onCloseModal={closeModal}
@@ -2985,6 +3418,7 @@ function handleViewSubmitted() {
         on:replaceSimilarityImage={handleReplaceSimilarityImage}
         on:closeSimilarityStep={handleCloseSimilarityStep}
         on:clearQueryInputs={() => {
+          logEvent('formulation.query_steps.clear_all', String(textareas.length), { count: textareas.length });
           textareas = [{ value: "", enabled: true, textModel: getGlobalDefaultTextModel(), imageModel: getGlobalDefaultImageModel() }];
           textareaImages = {};
           queryStateRevision += 1;

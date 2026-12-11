@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1272" height="1946" viewBox="0 0 1272 1946" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M1063 250.5V1823.5M1063 1037H1078" stroke="#111827" fill="none"/>
+<path d="M1048 250.5H1063" stroke="#111827" fill="none"/>
+<path d="M1048 687.2H1063" stroke="#111827" fill="none"/>
+<path d="M1048 876.4000000000001H1063" stroke="#111827" fill="none"/>
+<path d="M1048 955.6000000000001H1063" stroke="#111827" fill="none"/>
+<path d="M1048 1349.6750000000002H1063" stroke="#111827" fill="none"/>
+<path d="M1048 1823.5H1063" stroke="#111827" fill="none"/>
+<path d="M855 47V454M855 250.5H870" stroke="#2f6db5" fill="none"/>
+<path d="M840 47H855" stroke="#2f6db5" fill="none"/>
+<path d="M840 135H855" stroke="#2f6db5" fill="none"/>
+<path d="M840 201H855" stroke="#2f6db5" fill="none"/>
+<path d="M840 245H855" stroke="#2f6db5" fill="none"/>
+<path d="M840 333H855" stroke="#2f6db5" fill="none"/>
+<path d="M840 454H855" stroke="#2f6db5" fill="none"/>
+<path d="M647 25V69M647 47H662" stroke="#2f6db5" fill="none"/>
+<path d="M216 25H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 47H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 69H647" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.text_input.edit_text — The user types or edits the text of a query step. One event per formulation, however many pauses it has: written when the text is searched or the steps change (removed, moved, cleared), stamped at the first input event, with the text of the step before the first input (`from`) and its final text (`value`). A metadata filter typed inline is removed from the text and logged as Add Filter.</title><rect x="16" y="16" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="29" font-weight="normal" fill="#111827">Edit Step Text</text></g>
+<g><title>formulation.text_input.clear_text — The text of one step is deleted with its clear button; images and filters of the step are kept.</title><rect x="16" y="38" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="51" font-weight="normal" fill="#111827">Clear Step Text</text></g>
+<g><title>formulation.text_input.toggle_auto_translate — Automatic translation of the query text into English is switched on or off. The translation itself is done by the system at submission time and is logged as an attribute of the Query Submission event.</title><rect x="16" y="60" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="73" font-weight="normal" fill="#111827">Toggle Auto-Translate</text></g>
+<g><title>formulation.text_input</title><rect x="662" y="38" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="51" font-weight="bold" fill="#ffffff">Text Input</text></g>
+<path d="M647 91V179M647 135H662" stroke="#2f6db5" fill="none"/>
+<path d="M216 91H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 113H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 135H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 157H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 179H647" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.query_steps.add_step — A new empty query step is appended.</title><rect x="16" y="82" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="95" font-weight="normal" fill="#111827">Add Step</text></g>
+<g><title>formulation.query_steps.remove_step — A query step is deleted.</title><rect x="16" y="104" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="117" font-weight="normal" fill="#111827">Remove Step</text></g>
+<g><title>formulation.query_steps.toggle_step — A query step is excluded from or re-included in the query without deleting it.</title><rect x="16" y="126" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="139" font-weight="normal" fill="#111827">Enable/Disable Step</text></g>
+<g><title>formulation.query_steps.reorder_step — Two steps are swapped (arrow buttons) or a step is moved by drag and drop, changing the temporal order.</title><rect x="16" y="148" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="161" font-weight="normal" fill="#111827">Reorder Step</text></g>
+<g><title>formulation.query_steps.clear_all — Text, images and filters of all steps are cleared at once (results are kept).</title><rect x="16" y="170" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="183" font-weight="normal" fill="#111827">Clear Query Inputs</text></g>
+<g><title>formulation.query_steps — Management of the ordered list of query steps used for temporal queries.</title><rect x="662" y="126" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="139" font-weight="bold" fill="#ffffff">Query Steps</text></g>
+<path d="M647 201V201M647 201H662" stroke="#2f6db5" fill="none"/>
+<path d="M216 201H647" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.model_selection.change_model — The set of text or image models used by a step changes (attribute: kind = text | image).</title><rect x="16" y="192" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="205" font-weight="normal" fill="#111827">Change Model</text></g>
+<g><title>formulation.model_selection</title><rect x="662" y="192" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="205" font-weight="bold" fill="#ffffff">Model Selection</text></g>
+<path d="M647 223V267M647 245H662" stroke="#2f6db5" fill="none"/>
+<path d="M216 223H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 245H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 267H647" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.metadata_filters.add_filter — One or more metadata filters are added to a step, through a filter dialog (kind = dialog) or by typing them in the step text with the shortcut syntax, e.g. 'y:2019' (kind = inline). Families: time, location, sensor, identifier.</title><rect x="16" y="214" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="227" font-weight="normal" fill="#111827">Add Filter</text></g>
+<g><title>formulation.metadata_filters.edit_filter — An existing metadata filter chip is modified.</title><rect x="16" y="236" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="249" font-weight="normal" fill="#111827">Edit Filter</text></g>
+<g><title>formulation.metadata_filters.remove_filter — A single metadata filter is removed by clicking the x on its chip.</title><rect x="16" y="258" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="271" font-weight="normal" fill="#111827">Remove Filter</text></g>
+<g><title>formulation.metadata_filters</title><rect x="662" y="236" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="249" font-weight="bold" fill="#ffffff">Metadata Filters</text></g>
+<path d="M647 289V377M647 333H662" stroke="#2f6db5" fill="none"/>
+<path d="M216 289H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 311H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 333H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 355H647" stroke="#2f6db5" fill="none"/>
+<path d="M216 377H647" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.image_input.upload_file — A local image file is attached to a step.</title><rect x="16" y="280" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="293" font-weight="normal" fill="#111827">Upload Image File</text></g>
+<g><title>formulation.image_input.image_url — An image URL is attached to a step.</title><rect x="16" y="302" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="315" font-weight="normal" fill="#111827">Image from URL</text></g>
+<g><title>formulation.image_input.pick_from_results — The user enters the picker mode and selects a result keyframe to attach to a step.</title><rect x="16" y="324" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="337" font-weight="normal" fill="#111827">Pick Image from Results</text></g>
+<g><title>formulation.image_input.drag_to_step — A result keyframe (or an image of another step) is dragged onto a step: it is attached to the step (kind = attach) or replaces the step's similarity image (kind = replace).</title><rect x="16" y="346" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="359" font-weight="normal" fill="#111827">Drag Keyframe onto Step</text></g>
+<g><title>formulation.image_input.remove_image — An attached or similarity image is removed from a step, with its remove button or because it was dragged to another step.</title><rect x="16" y="368" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="381" font-weight="normal" fill="#111827">Remove Image</text></g>
+<g><title>formulation.image_input — Attaching or removing an example image to/from an existing query step (query composition only; see Query Submission &gt; Similarity Query for one-gesture similarity searches).</title><rect x="662" y="324" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="337" font-weight="bold" fill="#ffffff">Image Input</text></g>
+<path d="M647 454V454M647 454H662" stroke="#2f6db5" fill="none"/>
+<path d="M632 454H647" stroke="#2f6db5" fill="none"/>
+<path d="M439 399V509M439 454H454" stroke="#2f6db5" fill="none"/>
+<path d="M216 399H439" stroke="#2f6db5" fill="none"/>
+<path d="M216 421H439" stroke="#2f6db5" fill="none"/>
+<path d="M216 443H439" stroke="#2f6db5" fill="none"/>
+<path d="M216 465H439" stroke="#2f6db5" fill="none"/>
+<path d="M216 487H439" stroke="#2f6db5" fill="none"/>
+<path d="M216 509H439" stroke="#2f6db5" fill="none"/>
+<g><title>formulation.state_based.relevance_feedback.add_positive — A keyframe is marked as relevant (attribute: origin = grid | image viewer | keyboard | player | slideshow | summary).</title><rect x="16" y="390" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="403" font-weight="normal" fill="#111827">Add Positive</text></g>
+<g><title>formulation.state_based.relevance_feedback.add_negative — A keyframe is marked as not relevant.</title><rect x="16" y="412" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="425" font-weight="normal" fill="#111827">Add Negative</text></g>
+<g><title>formulation.state_based.relevance_feedback.remove_label — A positive or negative label is removed: by labelling the keyframe again with the same polarity, or from the feedback lists (attribute: polarity). Labelling with the opposite polarity is logged as Add Positive / Add Negative and replaces the previous label.</title><rect x="16" y="434" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="447" font-weight="normal" fill="#111827">Remove Label</text></g>
+<g><title>formulation.state_based.relevance_feedback.add_submitted_positives — All previously submitted keyframes are added as positives in one action.</title><rect x="16" y="456" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="469" font-weight="normal" fill="#111827">Add Submitted to Positives</text></g>
+<g><title>formulation.state_based.relevance_feedback.toggle_feedback — Relevance feedback is switched on or off for subsequent queries.</title><rect x="16" y="478" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="491" font-weight="normal" fill="#111827">Enable/Disable Feedback</text></g>
+<g><title>formulation.state_based.relevance_feedback.change_method — The relevance feedback algorithm is changed.</title><rect x="16" y="500" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f6db5"/><text x="22" y="513" font-weight="normal" fill="#111827">Change Feedback Method</text></g>
+<g><title>formulation.state_based.relevance_feedback</title><rect x="454" y="445" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="460" y="458" font-weight="bold" fill="#ffffff">Relevance Feedback</text></g>
+<g><title>formulation.state_based</title><rect x="662" y="445" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="668" y="458" font-weight="bold" fill="#ffffff">State-Based Formulation</text></g>
+<g><title>formulation — Building, refining or modifying the query state without executing it.</title><rect x="870" y="241.5" width="178" height="18" rx="3" fill="#2f6db5" stroke="#2f6db5"/><text x="876" y="254.5" font-weight="bold" fill="#ffffff">Formulation</text></g>
+<path d="M855 577.2V797.2M855 687.2H870" stroke="#c96a12" fill="none"/>
+<path d="M840 577.2H855" stroke="#c96a12" fill="none"/>
+<path d="M840 643.2H855" stroke="#c96a12" fill="none"/>
+<path d="M840 698.2H855" stroke="#c96a12" fill="none"/>
+<path d="M840 753.2H855" stroke="#c96a12" fill="none"/>
+<path d="M840 797.2H855" stroke="#c96a12" fill="none"/>
+<path d="M647 544.2V610.2M647 577.2H662" stroke="#c96a12" fill="none"/>
+<path d="M216 544.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 566.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 588.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 610.2H647" stroke="#c96a12" fill="none"/>
+<g><title>query_submission.textual.text_query — One enabled step whose content is text only (metadata filters may be attached as attribute).</title><rect x="16" y="535.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="548.2" font-weight="normal" fill="#111827">Text Query</text></g>
+<g><title>query_submission.textual.temporal_text_query — Two or more enabled steps, all with text-only content (metadata filters may be attached as attribute).</title><rect x="16" y="557.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="570.2" font-weight="normal" fill="#111827">Temporal Text Query</text></g>
+<g><title>query_submission.textual.metadata_query — One enabled step containing only metadata filters, with no text and no image.</title><rect x="16" y="579.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="592.2" font-weight="normal" fill="#111827">Metadata Query</text></g>
+<g><title>query_submission.textual.temporal_metadata_query — Two or more enabled steps, all containing only metadata filters.</title><rect x="16" y="601.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="614.2" font-weight="normal" fill="#111827">Temporal Metadata Query</text></g>
+<g><title>query_submission.textual</title><rect x="662" y="568.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="668" y="581.2" font-weight="bold" fill="#ffffff">Textually-Constrained Queries</text></g>
+<path d="M647 632.2V654.2M647 643.2H662" stroke="#c96a12" fill="none"/>
+<path d="M216 632.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 654.2H647" stroke="#c96a12" fill="none"/>
+<g><title>query_submission.multimodal.multimodal_query — One enabled step containing both text and an example image.</title><rect x="16" y="623.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="636.2" font-weight="normal" fill="#111827">Multimodal Query</text></g>
+<g><title>query_submission.multimodal.temporal_multimodal_query — Two or more enabled steps where text and images both occur, in the same step or in different steps.</title><rect x="16" y="645.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="658.2" font-weight="normal" fill="#111827">Temporal Multimodal Query</text></g>
+<g><title>query_submission.multimodal — Queries combining text and example images.</title><rect x="662" y="634.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="668" y="647.2" font-weight="bold" fill="#ffffff">Multimodal Queries</text></g>
+<path d="M647 676.2V720.2M647 698.2H662" stroke="#c96a12" fill="none"/>
+<path d="M216 676.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 698.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 720.2H647" stroke="#c96a12" fill="none"/>
+<g><title>query_submission.state_based.visual_similarity_query — One enabled step whose content is an example image only. Also the leaf of one-gesture 'more like this' searches (attribute: origin = grid | image viewer | keyboard | player | slideshow | drop).</title><rect x="16" y="667.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="680.2" font-weight="normal" fill="#111827">Visual Similarity Query</text></g>
+<g><title>query_submission.state_based.temporal_visual_similarity_query — Two or more enabled steps, all with image-only content.</title><rect x="16" y="689.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="702.2" font-weight="normal" fill="#111827">Temporal Visual Similarity Query</text></g>
+<g><title>query_submission.state_based.relevance_feedback_query — The query is executed with relevance feedback enabled and at least one labelled keyframe. Takes precedence over all other types; structure and modality remain attributes.</title><rect x="16" y="711.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="724.2" font-weight="normal" fill="#111827">Relevance Feedback Query</text></g>
+<g><title>query_submission.state_based</title><rect x="662" y="689.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="668" y="702.2" font-weight="bold" fill="#ffffff">State-Based Query Submission</text></g>
+<path d="M647 742.2V764.2M647 753.2H662" stroke="#c96a12" fill="none"/>
+<path d="M216 742.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 764.2H647" stroke="#c96a12" fill="none"/>
+<g><title>query_submission.qa_agent.ask — A natural-language question is sent to the QA agent.</title><rect x="16" y="733.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="746.2" font-weight="normal" fill="#111827">Ask Question</text></g>
+<g><title>query_submission.qa_agent.stop — A running QA agent answer is interrupted, by the user or by a reset.</title><rect x="16" y="755.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="768.2" font-weight="normal" fill="#111827">Stop Answer</text></g>
+<g><title>query_submission.qa_agent — Questions asked to the conversational question-answering agent.</title><rect x="662" y="744.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="668" y="757.2" font-weight="bold" fill="#ffffff">QA Agent</text></g>
+<path d="M647 786.2V808.2M647 797.2H662" stroke="#c96a12" fill="none"/>
+<path d="M216 786.2H647" stroke="#c96a12" fill="none"/>
+<path d="M216 808.2H647" stroke="#c96a12" fill="none"/>
+<g><title>query_submission.reset.reset_application — Query, results and feedback are cleared after confirmation.</title><rect x="16" y="777.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="790.2" font-weight="normal" fill="#111827">Reset Application</text></g>
+<g><title>query_submission.reset.clear_results — The current result set is cleared, the query is kept.</title><rect x="16" y="799.2" width="200" height="18" rx="3" fill="#ffffff" stroke="#c96a12"/><text x="22" y="812.2" font-weight="normal" fill="#111827">Clear Results</text></g>
+<g><title>query_submission.reset</title><rect x="662" y="788.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="668" y="801.2" font-weight="bold" fill="#ffffff">Reset</text></g>
+<g><title>query_submission — Execution of a query against the backend. One event per executed search. The leaf is the query type, derived from the query state at submission (structure: one step or two or more steps; content modality: text, image, both, or metadata filters only; relevance feedback takes precedence). Metadata filters used together with text or images, the models, the translation state and the 'trigger' (explicit search or the gesture that caused it) are attributes.</title><rect x="870" y="678.2" width="178" height="18" rx="3" fill="#c96a12" stroke="#c96a12"/><text x="876" y="691.2" font-weight="bold" fill="#ffffff">Query Submission</text></g>
+<path d="M855 854.4000000000001V898.4000000000001M855 876.4000000000001H870" stroke="#7b4bb3" fill="none"/>
+<path d="M840 854.4000000000001H855" stroke="#7b4bb3" fill="none"/>
+<path d="M840 898.4000000000001H855" stroke="#7b4bb3" fill="none"/>
+<path d="M647 843.4000000000001V865.4000000000001M647 854.4000000000001H662" stroke="#7b4bb3" fill="none"/>
+<path d="M216 843.4000000000001H647" stroke="#7b4bb3" fill="none"/>
+<path d="M216 865.4000000000001H647" stroke="#7b4bb3" fill="none"/>
+<g><title>traversing.session_history.history_navigation — Browser back or forward restores a previous query state (attribute: direction, when determinable).</title><rect x="16" y="834.4000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#7b4bb3"/><text x="22" y="847.4000000000001" font-weight="normal" fill="#111827">History Back/Forward</text></g>
+<g><title>traversing.session_history.restore_recent_search — A query from the recent-searches list is restored.</title><rect x="16" y="856.4000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#7b4bb3"/><text x="22" y="869.4000000000001" font-weight="normal" fill="#111827">Restore Recent Search</text></g>
+<g><title>traversing.session_history</title><rect x="662" y="845.4000000000001" width="178" height="18" rx="3" fill="#7b4bb3" stroke="#7b4bb3"/><text x="668" y="858.4000000000001" font-weight="bold" fill="#ffffff">Session History</text></g>
+<path d="M647 887.4000000000001V909.4000000000001M647 898.4000000000001H662" stroke="#7b4bb3" fill="none"/>
+<path d="M216 887.4000000000001H647" stroke="#7b4bb3" fill="none"/>
+<path d="M216 909.4000000000001H647" stroke="#7b4bb3" fill="none"/>
+<g><title>traversing.saved_queries.load_template — A user-saved query template replaces the current query and its results are shown.</title><rect x="16" y="878.4000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#7b4bb3"/><text x="22" y="891.4000000000001" font-weight="normal" fill="#111827">Load Template</text></g>
+<g><title>traversing.saved_queries.load_example — A built-in example query from the welcome screen replaces the current query and its results are shown.</title><rect x="16" y="900.4000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#7b4bb3"/><text x="22" y="913.4000000000001" font-weight="normal" fill="#111827">Load Example Query</text></g>
+<g><title>traversing.saved_queries</title><rect x="662" y="889.4000000000001" width="178" height="18" rx="3" fill="#7b4bb3" stroke="#7b4bb3"/><text x="668" y="902.4000000000001" font-weight="bold" fill="#ffffff">Saved Queries</text></g>
+<g><title>traversing — Moving to a different set of search results by replacing the whole query state with a stored one (session history or saved queries), whose results are shown immediately.</title><rect x="870" y="867.4000000000001" width="178" height="18" rx="3" fill="#7b4bb3" stroke="#7b4bb3"/><text x="876" y="880.4000000000001" font-weight="bold" fill="#ffffff">Traversing</text></g>
+<path d="M855 944.6000000000001V966.6000000000001M855 955.6000000000001H870" stroke="#2f8a4c" fill="none"/>
+<path d="M216 944.6000000000001H855" stroke="#2f8a4c" fill="none"/>
+<path d="M216 966.6000000000001H855" stroke="#2f8a4c" fill="none"/>
+<g><title>answer_submission.frame_answer — A keyframe or a player timestamp is submitted (attribute: origin = grid | image viewer | keyboard | player | slideshow | summary).</title><rect x="16" y="935.6000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f8a4c"/><text x="22" y="948.6000000000001" font-weight="normal" fill="#111827">Frame Answer</text></g>
+<g><title>answer_submission.text_answer — A textual answer is submitted (Q&amp;A tasks).</title><rect x="16" y="957.6000000000001" width="200" height="18" rx="3" fill="#ffffff" stroke="#2f8a4c"/><text x="22" y="970.6000000000001" font-weight="normal" fill="#111827">Text Answer</text></g>
+<g><title>answer_submission — Submitting an answer to the evaluation server (DRES). The outcome (accepted, verdict) is an attribute.</title><rect x="870" y="946.6000000000001" width="178" height="18" rx="3" fill="#2f8a4c" stroke="#2f8a4c"/><text x="876" y="959.6000000000001" font-weight="bold" fill="#ffffff">Answer Submission</text></g>
+<path d="M855 1169.5500000000002V1529.8000000000002M855 1349.6750000000002H870" stroke="#13808a" fill="none"/>
+<path d="M840 1169.5500000000002H855" stroke="#13808a" fill="none"/>
+<path d="M840 1529.8000000000002H855" stroke="#13808a" fill="none"/>
+<path d="M647 1073.3000000000002V1265.8000000000002M647 1169.5500000000002H662" stroke="#13808a" fill="none"/>
+<path d="M632 1073.3000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M632 1188.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M216 1221.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M632 1265.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M439 1001.8000000000002V1144.8000000000002M439 1073.3000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1001.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1023.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1045.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M424 1089.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M424 1144.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.inter_video.inspection.scroll — The user scrolls the result grid (wheel, touch, scrollbar, scroll keys, scroll-to-top button). One event once the grid stops moving, with the range of display positions now on screen; the keyframes are in the display file. Changes the user did not make (the first view of a display, back to the top after a search, a resize) are system.viewport records.</title><rect x="16" y="992.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1005.8000000000002" font-weight="normal" fill="#111827">Scroll</text></g>
+<g><title>browsing.inter_video.inspection.hover — The pointer rests on a result keyframe. One event per keyframe, stamped when the pointer entered, with the time it stayed on it; leaving and coming back within 1 s without resting on another keyframe is the same hover. Hovers shorter than 300 ms (the pointer passing over) are not logged.</title><rect x="16" y="1014.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1027.8000000000002" font-weight="normal" fill="#111827">Hover</text></g>
+<g><title>browsing.inter_video.inspection.move_selection — The keyboard selection moves across the grid without opening the image viewer.</title><rect x="16" y="1036.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1049.8000000000002" font-weight="normal" fill="#111827">Move Selection</text></g>
+<path d="M231 1067.8000000000002V1111.8000000000002M231 1089.8000000000002H246" stroke="#13808a" fill="none"/>
+<path d="M216 1067.8000000000002H231" stroke="#13808a" fill="none"/>
+<path d="M216 1089.8000000000002H231" stroke="#13808a" fill="none"/>
+<path d="M216 1111.8000000000002H231" stroke="#13808a" fill="none"/>
+<g><title>browsing.inter_video.inspection.image_viewer.open — A result keyframe is opened in the enlarged image viewer.</title><rect x="16" y="1058.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1071.8000000000002" font-weight="normal" fill="#111827">Open Image Viewer</text></g>
+<g><title>browsing.inter_video.inspection.image_viewer.navigate — The image viewer moves to the previous/next result.</title><rect x="16" y="1080.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1093.8000000000002" font-weight="normal" fill="#111827">Navigate Image Viewer</text></g>
+<g><title>browsing.inter_video.inspection.image_viewer.close — The image viewer is closed.</title><rect x="16" y="1102.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1115.8000000000002" font-weight="normal" fill="#111827">Close Image Viewer</text></g>
+<g><title>browsing.inter_video.inspection.image_viewer — The enlarged view of a single result keyframe.</title><rect x="246" y="1080.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="252" y="1093.8000000000002" font-weight="bold" fill="#ffffff">Image Viewer</text></g>
+<path d="M231 1133.8000000000002V1155.8000000000002M231 1144.8000000000002H246" stroke="#13808a" fill="none"/>
+<path d="M216 1133.8000000000002H231" stroke="#13808a" fill="none"/>
+<path d="M216 1155.8000000000002H231" stroke="#13808a" fill="none"/>
+<g><title>browsing.inter_video.inspection.close_up.enlarge_keyframes — Keyframes in the grid are made larger (fewer per row).</title><rect x="16" y="1124.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1137.8000000000002" font-weight="normal" fill="#111827">Enlarge Keyframes</text></g>
+<g><title>browsing.inter_video.inspection.close_up.shrink_keyframes — Keyframes in the grid are made smaller (more per row).</title><rect x="16" y="1146.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1159.8000000000002" font-weight="normal" fill="#111827">Shrink Keyframes</text></g>
+<g><title>browsing.inter_video.inspection.close_up</title><rect x="246" y="1135.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="252" y="1148.8000000000002" font-weight="bold" fill="#ffffff">Close Up</text></g>
+<g><title>browsing.inter_video.inspection</title><rect x="454" y="1064.3000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1077.3000000000002" font-weight="bold" fill="#ffffff">Inspection</text></g>
+<path d="M439 1177.8000000000002V1199.8000000000002M439 1188.8000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1177.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1199.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.inter_video.arrangement.group_by — The grouping mode changes (e.g. by rank, by video, by date).</title><rect x="16" y="1168.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1181.8000000000002" font-weight="normal" fill="#111827">Change Grouping</text></g>
+<g><title>browsing.inter_video.arrangement.sort — The ordering of the result set changes.</title><rect x="16" y="1190.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1203.8000000000002" font-weight="normal" fill="#111827">Change Sorting</text></g>
+<g><title>browsing.inter_video.arrangement — Re-arranging the current result set without issuing a new query.</title><rect x="454" y="1179.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1192.8000000000002" font-weight="bold" fill="#ffffff">Arrangement</text></g>
+<g><title>browsing.inter_video.load_video_summary — The keyframes of a video, or of all videos in the same hour/day, are shown in the summary view (attribute: scope = video | hour | day). Covers opening the summary and changing its scope.</title><rect x="16" y="1212.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1225.8000000000002" font-weight="normal" fill="#111827">Load Video Summary</text></g>
+<path d="M439 1243.8000000000002V1287.8000000000002M439 1265.8000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1243.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1265.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1287.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.inter_video.pinning.pin_image — A keyframe is added to the pinned images.</title><rect x="16" y="1234.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1247.8000000000002" font-weight="normal" fill="#111827">Pin Image</text></g>
+<g><title>browsing.inter_video.pinning.unpin_image — A pinned keyframe is removed, or all pinned images are cleared (attribute: all).</title><rect x="16" y="1256.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1269.8000000000002" font-weight="normal" fill="#111827">Unpin Image</text></g>
+<g><title>browsing.inter_video.pinning.open_pinned_image — A pinned keyframe is opened in the image viewer.</title><rect x="16" y="1278.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1291.8000000000002" font-weight="normal" fill="#111827">Open Pinned Image</text></g>
+<g><title>browsing.inter_video.pinning — Keeping keyframes aside for later inspection.</title><rect x="454" y="1256.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1269.8000000000002" font-weight="bold" fill="#ffffff">Pinning</text></g>
+<g><title>browsing.inter_video — Inspection of the ranked result set, which spans many videos.</title><rect x="662" y="1160.5500000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="668" y="1173.5500000000002" font-weight="bold" fill="#ffffff">Inter-Video</text></g>
+<path d="M647 1397.8000000000002V1661.8000000000002M647 1529.8000000000002H662" stroke="#13808a" fill="none"/>
+<path d="M632 1397.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M632 1562.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M632 1661.8000000000002H647" stroke="#13808a" fill="none"/>
+<path d="M439 1309.8000000000002V1485.8000000000002M439 1397.8000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1309.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1331.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1353.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1375.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1397.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1419.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1441.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1463.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1485.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.intra_video.video_player.open — The player opens at a keyframe or at the video start (attribute: viewer = video | slideshow; the slideshow replaces the video player for image collections or when configured).</title><rect x="16" y="1300.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1313.8000000000002" font-weight="normal" fill="#111827">Open Player</text></g>
+<g><title>browsing.intra_video.video_player.close — The player (video or slideshow) is closed.</title><rect x="16" y="1322.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1335.8000000000002" font-weight="normal" fill="#111827">Close Player</text></g>
+<g><title>browsing.intra_video.video_player.shot_preview — The shot around a keyframe is played in place over the grid (right click), without opening the player. Logged when the preview closes, stamped when it opened.</title><rect x="16" y="1344.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1357.8000000000002" font-weight="normal" fill="#111827">Shot Preview</text></g>
+<g><title>browsing.intra_video.video_player.play — Playback starts.</title><rect x="16" y="1366.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1379.8000000000002" font-weight="normal" fill="#111827">Play</text></g>
+<g><title>browsing.intra_video.video_player.pause — Playback stops.</title><rect x="16" y="1388.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1401.8000000000002" font-weight="normal" fill="#111827">Pause</text></g>
+<g><title>browsing.intra_video.video_player.seek — The playback position jumps (attribute: via = timeline | keyframe strip | wheel | key).</title><rect x="16" y="1410.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1423.8000000000002" font-weight="normal" fill="#111827">Seek</text></g>
+<g><title>browsing.intra_video.video_player.frame_step — Playback moves frame by frame, backward or forward. A held key or button is logged as one event, with the number of frames stepped in count.</title><rect x="16" y="1432.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1445.8000000000002" font-weight="normal" fill="#111827">Frame Step</text></g>
+<g><title>browsing.intra_video.video_player.change_speed — The playback rate changes.</title><rect x="16" y="1454.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1467.8000000000002" font-weight="normal" fill="#111827">Change Speed</text></g>
+<g><title>browsing.intra_video.video_player.change_volume — Volume changes or audio is muted/unmuted.</title><rect x="16" y="1476.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1489.8000000000002" font-weight="normal" fill="#111827">Change Volume</text></g>
+<g><title>browsing.intra_video.video_player</title><rect x="454" y="1388.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1401.8000000000002" font-weight="bold" fill="#ffffff">Video Player</text></g>
+<path d="M439 1507.8000000000002V1617.8000000000002M439 1562.8000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1507.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1529.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1551.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1573.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1595.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1617.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.intra_video.summary_inspection.scroll — The user scrolls the summary grid (wheel, touch, scrollbar, scroll keys). One event once the grid stops moving, with the range of display positions now on screen; the keyframes are in the summary's display file. Changes the user did not make (the first view, VISIONE scrolling to the selected keyframe) are system.viewport records.</title><rect x="16" y="1498.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1511.8000000000002" font-weight="normal" fill="#111827">Summary Scroll</text></g>
+<g><title>browsing.intra_video.summary_inspection.hover — The pointer rests on a summary keyframe. Same rules as the results Hover.</title><rect x="16" y="1520.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1533.8000000000002" font-weight="normal" fill="#111827">Summary Hover</text></g>
+<g><title>browsing.intra_video.summary_inspection.open_frame — A summary keyframe is opened in the image viewer.</title><rect x="16" y="1542.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1555.8000000000002" font-weight="normal" fill="#111827">Open Summary Frame</text></g>
+<g><title>browsing.intra_video.summary_inspection.navigate_frame — The image viewer moves to the previous/next summary keyframe.</title><rect x="16" y="1564.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1577.8000000000002" font-weight="normal" fill="#111827">Navigate Summary Frames</text></g>
+<g><title>browsing.intra_video.summary_inspection.close — The summary view is closed.</title><rect x="16" y="1586.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1599.8000000000002" font-weight="normal" fill="#111827">Close Summary</text></g>
+<g><title>browsing.intra_video.summary_inspection.pin_summary — The current video summary is pinned, unpinned or a pinned summary is reopened (attribute: op = pin | unpin | open).</title><rect x="16" y="1608.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1621.8000000000002" font-weight="normal" fill="#111827">Pin Summary</text></g>
+<g><title>browsing.intra_video.summary_inspection — Inspection of the keyframes of one video in the video summary view (loading the summary is Query Submission &gt; Load Video Summary).</title><rect x="454" y="1553.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1566.8000000000002" font-weight="bold" fill="#ffffff">Summary Inspection</text></g>
+<path d="M439 1639.8000000000002V1683.8000000000002M439 1661.8000000000002H454" stroke="#13808a" fill="none"/>
+<path d="M216 1639.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1661.8000000000002H439" stroke="#13808a" fill="none"/>
+<path d="M216 1683.8000000000002H439" stroke="#13808a" fill="none"/>
+<g><title>browsing.intra_video.slideshow.step — The slideshow moves to the previous or next keyframe (via = button | timeline | image_viewer), or autoplay advances it (via = autoplay).</title><rect x="16" y="1630.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1643.8000000000002" font-weight="normal" fill="#111827">Previous/Next</text></g>
+<g><title>browsing.intra_video.slideshow.jump — The slideshow jumps to a keyframe via the timeline.</title><rect x="16" y="1652.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1665.8000000000002" font-weight="normal" fill="#111827">Jump</text></g>
+<g><title>browsing.intra_video.slideshow.autoplay — Automatic advance is switched on/off or its delay changes.</title><rect x="16" y="1674.8000000000002" width="200" height="18" rx="3" fill="#ffffff" stroke="#13808a"/><text x="22" y="1687.8000000000002" font-weight="normal" fill="#111827">Autoplay</text></g>
+<g><title>browsing.intra_video.slideshow — Sequential browsing of the keyframes of one video, in the slideshow viewer (opened and closed through Video Player &gt; Open/Close Player with viewer = slideshow).</title><rect x="454" y="1652.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="460" y="1665.8000000000002" font-weight="bold" fill="#ffffff">Slideshow</text></g>
+<g><title>browsing.intra_video — Inspection of the content of a single video.</title><rect x="662" y="1520.8000000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="668" y="1533.8000000000002" font-weight="bold" fill="#ffffff">Intra-Video</text></g>
+<g><title>browsing — Exploration and inspection of retrieved results.</title><rect x="870" y="1340.6750000000002" width="178" height="18" rx="3" fill="#13808a" stroke="#13808a"/><text x="876" y="1353.6750000000002" font-weight="bold" fill="#ffffff">Browsing</text></g>
+<path d="M855 1752V1895M855 1823.5H870" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M840 1752H855" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M840 1829H855" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M840 1895H855" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M647 1719V1785M647 1752H662" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1719H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1741H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1763H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1785H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<g><title>other.session.session_start — The application is loaded and logging starts (including the initial URL restore).</title><rect x="16" y="1710" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1723" font-weight="normal" fill="#111827">Session Start</text></g>
+<g><title>other.session.change_collection — The user switches to another collection (a named API service, one per dataset) from the toolbar. VISIONE then reloads on its API service: the next records belong to a new page load, whose segment_start settings name the collection.</title><rect x="16" y="1732" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1745" font-weight="normal" fill="#111827">Change Collection</text></g>
+<g><title>other.session.logging_paused — Logging is suspended during the guided tour and resumed afterwards.</title><rect x="16" y="1754" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1767" font-weight="normal" fill="#111827">Logging Paused/Resumed</text></g>
+<g><title>other.session.page_visibility — The VISIONE tab is hidden (another tab, window minimized, screen locked) or shown again. Window focus is not logged: it also changes with DevTools, the address bar or a confirmation dialog while the page stays in view.</title><rect x="16" y="1776" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1789" font-weight="normal" fill="#111827">Page Visibility</text></g>
+<g><title>other.session</title><rect x="662" y="1743" width="178" height="18" rx="3" fill="#6b7280" stroke="#6b7280" stroke-dasharray="4 3"/><text x="668" y="1756" font-weight="bold" fill="#ffffff">Session</text></g>
+<path d="M647 1807V1851M647 1829H662" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1807H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1829H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1851H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<g><title>other.configuration.change_settings — Application settings change (attribute: changed keys and values).</title><rect x="16" y="1798" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1811" font-weight="normal" fill="#111827">Change Settings</text></g>
+<g><title>other.configuration.change_challenge — The competition task type (KIS, AVS, Q&amp;A, ...) is changed.</title><rect x="16" y="1820" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1833" font-weight="normal" fill="#111827">Change Challenge Type</text></g>
+<g><title>other.configuration.select_evaluation — The target DRES evaluation is selected.</title><rect x="16" y="1842" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1855" font-weight="normal" fill="#111827">Select DRES Evaluation</text></g>
+<g><title>other.configuration</title><rect x="662" y="1820" width="178" height="18" rx="3" fill="#6b7280" stroke="#6b7280" stroke-dasharray="4 3"/><text x="668" y="1833" font-weight="bold" fill="#ffffff">Configuration</text></g>
+<path d="M647 1873V1917M647 1895H662" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1873H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1895H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<path d="M216 1917H647" stroke="#6b7280" fill="none" stroke-dasharray="4 3"/>
+<g><title>other.interface.toggle_panel — The left (query) or right (feedback and pins) side panel is shown or hidden.</title><rect x="16" y="1864" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1877" font-weight="normal" fill="#111827">Show/Hide Panel</text></g>
+<g><title>other.interface.manage_saved — A query template is saved, renamed or deleted, or recent searches are removed (kind = save_template | rename_template | delete_template | remove_recent_search | clear_recent_searches).</title><rect x="16" y="1886" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1899" font-weight="normal" fill="#111827">Manage Templates/History</text></g>
+<g><title>other.interface.manage_logs — Interaction logs are exported or deleted.</title><rect x="16" y="1908" width="200" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/><text x="22" y="1921" font-weight="normal" fill="#111827">Export/Delete Logs</text></g>
+<g><title>other.interface</title><rect x="662" y="1886" width="178" height="18" rx="3" fill="#6b7280" stroke="#6b7280" stroke-dasharray="4 3"/><text x="668" y="1899" font-weight="bold" fill="#ffffff">Interface Control</text></g>
+<g><title>other — Interactions that do not take part in the search process. Logged for completeness, excluded from cross-system comparison.</title><rect x="870" y="1814.5" width="178" height="18" rx="3" fill="#6b7280" stroke="#6b7280" stroke-dasharray="4 3"/><text x="876" y="1827.5" font-weight="bold" fill="#ffffff">Other</text></g>
+<g><title>visione</title><rect x="1078" y="1028" width="178" height="18" rx="3" fill="#111827" stroke="#111827"/><text x="1084" y="1041" font-weight="bold" fill="#ffffff">VISIONE</text></g>
+</svg>

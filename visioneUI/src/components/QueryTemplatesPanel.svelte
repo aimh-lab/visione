@@ -1,6 +1,7 @@
 <script>
   import { queryTemplates } from '../stores/queryTemplates.js';
   import { toasts } from '../stores/toastStore.js';
+  import { eventLogger, logEvent } from '../services/logging/eventLogger.js';
   import { tick } from 'svelte';
   
   export let textareas = [];
@@ -44,6 +45,7 @@
 
     const autoName = currentQueries.join(' → ').slice(0, 60);
     const result = queryTemplates.add(autoName, currentQueries);
+    logEvent('other.interface.manage_saved', String(result?.name || autoName), { kind: 'save_template', name: String(result?.name || autoName) });
 
     if (result?.status === 'updated') {
       toasts.success(`Template "${result.name}" updated ✓`);
@@ -59,6 +61,12 @@
   }
   
   async function handleLoadTemplate(template) {
+    const leaf = 'traversing.saved_queries.load_template';
+    logEvent(leaf, String(template?.name || ''), {
+      name: String(template?.name || ''),
+      steps: Array.isArray(template?.queries) ? template.queries.length : undefined
+    });
+    eventLogger.setNextQueryCause({ trigger: leaf });
     onLoad(template.queries);
     toasts.info(`Loaded: ${template.name}`);
     //setTimeout(() => onRunSearch(), 300);
@@ -69,6 +77,7 @@
   function handleDeleteTemplate(id, name) {
     if (window.confirm(`Delete template "${name}"?`)) {
       queryTemplates.delete(id);
+      logEvent('other.interface.manage_saved', String(name || ''), { kind: 'delete_template', name: String(name || '') });
       toasts.info(`Deleted: ${name}`);
     }
   }
@@ -81,6 +90,7 @@
   function handleConfirmRename() {
     if (editingName.trim()) {
       queryTemplates.rename(editingId, editingName);
+      logEvent('other.interface.manage_saved', String(editingName), { kind: 'rename_template', name: String(editingName) });
       toasts.success('Template renamed');
     }
     editingId = null;

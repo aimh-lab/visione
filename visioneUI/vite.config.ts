@@ -50,7 +50,10 @@ export default defineConfig(({ mode }) => {
           }
         : true,
       host: true,  // o '0.0.0.0' per accettare connessioni da tutti gli indirizzi
-      port: devServerPort
+      port: devServerPort,
+      // The interaction-log catalog (docs/logging/hierarchy.json) is imported by
+      // src/services/logging/catalog.js; the dev server must be allowed to serve it.
+      fs: { allow: ['docs'] }
     },
     resolve: {
       alias: {

@@ -1,0 +1,1799 @@
+{
+  "key": "visione",
+  "label": "VISIONE",
+  "version": "1.1-draft",
+  "children": [
+    {
+      "key": "formulation",
+      "label": "Formulation",
+      "description": "Building, refining or modifying the query state without executing it.",
+      "children": [
+        {
+          "key": "text_input",
+          "label": "Text Input",
+          "children": [
+            {
+              "key": "edit_text",
+              "label": "Edit Step Text",
+              "description": "The user types or edits the text of a query step. One event per formulation, however many pauses it has: written when the text is searched or the steps change (removed, moved, cleared), stamped at the first input event, with the text of the step before the first input (`from`) and its final text (`value`). A metadata filter typed inline is removed from the text and logged as Add Filter.",
+              "ui": "TextareasManager.handleTextareaInput -> +page.onUpdateTextarea",
+              "equivalent": "PraK: Text Input; Exquisitor: Text Input",
+              "value": "Text of the step at the end of the formulation.",
+              "fields": [
+                "step",
+                "from",
+                "keystrokes",
+                "inserts",
+                "deletes",
+                "pastes",
+                "editMs"
+              ],
+              "logged": true
+            },
+            {
+              "key": "clear_text",
+              "label": "Clear Step Text",
+              "description": "The text of one step is deleted with its clear button; images and filters of the step are kept.",
+              "ui": "TextareasManager 'Clear textarea query' button -> clearTextareaValue",
+              "equivalent": "-",
+              "value": "Text that was cleared.",
+              "fields": [
+                "step"
+              ],
+              "logged": true
+            },
+            {
+              "key": "toggle_auto_translate",
+              "label": "Toggle Auto-Translate",
+              "description": "Automatic translation of the query text into English is switched on or off. The translation itself is done by the system at submission time and is logged as an attribute of the Query Submission event.",
+              "ui": "SidebarSearch auto-translate button -> +page.handleToggleAutoTranslate",
+              "equivalent": "-",
+              "value": "New state: true | false.",
+              "fields": [
+                "enabled"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "query_steps",
+          "label": "Query Steps",
+          "description": "Management of the ordered list of query steps used for temporal queries.",
+          "children": [
+            {
+              "key": "add_step",
+              "label": "Add Step",
+              "description": "A new empty query step is appended.",
+              "ui": "TextareasManager.add -> +page.addTextarea",
+              "equivalent": "Exquisitor: temporal query composition",
+              "value": "1-based number of the new step.",
+              "fields": [
+                "step"
+              ],
+              "logged": true
+            },
+            {
+              "key": "remove_step",
+              "label": "Remove Step",
+              "description": "A query step is deleted.",
+              "ui": "TextareasManager.remove / removeStepFromMenu -> +page.removeTextarea",
+              "equivalent": "-",
+              "value": "Text of the removed step.",
+              "fields": [
+                "step"
+              ],
+              "logged": true
+            },
+            {
+              "key": "toggle_step",
+              "label": "Enable/Disable Step",
+              "description": "A query step is excluded from or re-included in the query without deleting it.",
+              "ui": "TextareasManager.toggle / enableSimilarityTextConstraint -> +page.toggleTextarea",
+              "equivalent": "-",
+              "value": "New state: true | false.",
+              "fields": [
+                "step",
+                "enabled"
+              ],
+              "logged": true
+            },
+            {
+              "key": "reorder_step",
+              "label": "Reorder Step",
+              "description": "Two steps are swapped (arrow buttons) or a step is moved by drag and drop, changing the temporal order.",
+              "ui": "TextareasManager.swapQueries / handleStepDrop -> +page.swapTextareas",
+              "equivalent": "Exquisitor: temporal order dialog",
+              "value": "'<from>-><to>' 1-based step numbers.",
+              "fields": [
+                "from",
+                "to",
+                "kind"
+              ],
+              "logged": true
+            },
+            {
+              "key": "clear_all",
+              "label": "Clear Query Inputs",
+              "description": "Text, images and filters of all steps are cleared at once (results are kept).",
+              "ui": "SidebarSearch.handleResetQuery -> +page on:clearQueryInputs",
+              "equivalent": "PraK: Reset Selection",
+              "value": "Number of steps cleared.",
+              "fields": [
+                "count"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "model_selection",
+          "label": "Model Selection",
+          "children": [
+            {
+              "key": "change_model",
+              "label": "Change Model",
+              "description": "The set of text or image models used by a step changes (attribute: kind = text | image).",
+              "ui": "ModelMultiSelect.close (change) -> TextareasManager.handleModelSelectionChange -> +page.updateTextareaModel",
+              "equivalent": "-",
+              "value": "Selected models, comma separated.",
+              "fields": [
+                "step",
+                "kind"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "metadata_filters",
+          "label": "Metadata Filters",
+          "children": [
+            {
+              "key": "add_filter",
+              "label": "Add Filter",
+              "description": "One or more metadata filters are added to a step, through a filter dialog (kind = dialog) or by typing them in the step text with the shortcut syntax, e.g. 'y:2019' (kind = inline). Families: time, location, sensor, identifier.",
+              "ui": "TextareasManager.open*FilterModal -> handleModalSubmit",
+              "equivalent": "Exquisitor: metadata filter selection",
+              "value": "Filter token(s) added, space separated.",
+              "fields": [
+                "step",
+                "field",
+                "token",
+                "kind"
+              ],
+              "logged": true
+            },
+            {
+              "key": "edit_filter",
+              "label": "Edit Filter",
+              "description": "An existing metadata filter chip is modified.",
+              "ui": "TextareasManager.editMetadataChip",
+              "equivalent": "Exquisitor: metadata filter adjustment",
+              "value": "Filter token(s) after the edit.",
+              "fields": [
+                "step",
+                "field",
+                "token",
+                "from"
+              ],
+              "logged": true
+            },
+            {
+              "key": "remove_filter",
+              "label": "Remove Filter",
+              "description": "A single metadata filter is removed by clicking the x on its chip.",
+              "ui": "TextareasManager.removeMetadataTokenFromTextarea",
+              "equivalent": "-",
+              "value": "Filter token(s) removed.",
+              "fields": [
+                "step",
+                "field",
+                "token"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "image_input",
+          "label": "Image Input",
+          "description": "Attaching or removing an example image to/from an existing query step (query composition only; see Query Submission > Similarity Query for one-gesture similarity searches).",
+          "children": [
+            {
+              "key": "upload_file",
+              "label": "Upload Image File",
+              "description": "A local image file is attached to a step.",
+              "ui": "TextareasManager.handleImageFromFile -> +page.handleUpdateImages",
+              "equivalent": "PraK: Add Img",
+              "value": "Name of the uploaded file.",
+              "fields": [
+                "step",
+                "fileName"
+              ],
+              "logged": true
+            },
+            {
+              "key": "image_url",
+              "label": "Image from URL",
+              "description": "An image URL is attached to a step.",
+              "ui": "TextareasManager.openUrlModal -> handleModalSubmit -> +page.handleUpdateImages",
+              "equivalent": "PraK: Add Img",
+              "value": "Image URL.",
+              "fields": [
+                "step",
+                "url"
+              ],
+              "logged": true
+            },
+            {
+              "key": "pick_from_results",
+              "label": "Pick Image from Results",
+              "description": "The user enters the picker mode and selects a result keyframe to attach to a step.",
+              "ui": "TextareasManager.openImagePicker -> SearchView.handleImageSelectedFromGrid -> +page.handleUpdateImages",
+              "equivalent": "PraK: Add Img",
+              "value": "frame_id of the picked keyframe.",
+              "fields": [
+                "step",
+                "queryId",
+                "displayId",
+                "item",
+                "frame_id",
+                "frame_t",
+                "rank",
+                "position"
+              ],
+              "logged": true
+            },
+            {
+              "key": "drag_to_step",
+              "label": "Drag Keyframe onto Step",
+              "description": "A result keyframe (or an image of another step) is dragged onto a step: it is attached to the step (kind = attach) or replaces the step's similarity image (kind = replace).",
+              "ui": "ResultsGrid.handleFrameDragStart -> TextareasManager.handleTextareaDrop -> +page.handleUpdateImages / handleReplaceSimilarityImage",
+              "equivalent": "PraK: Add Img",
+              "value": "frame_id of the dragged keyframe.",
+              "fields": [
+                "step",
+                "kind",
+                "queryId",
+                "displayId",
+                "item",
+                "frame_id",
+                "frame_t",
+                "rank",
+                "position"
+              ],
+              "logged": true
+            },
+            {
+              "key": "remove_image",
+              "label": "Remove Image",
+              "description": "An attached or similarity image is removed from a step, with its remove button or because it was dragged to another step.",
+              "ui": "TextareasManager.removeImageFromTextarea / removePrimarySimilarityImage -> +page.handleCloseSimilarityStep",
+              "equivalent": "-",
+              "value": "frame_id or local id of the removed image.",
+              "fields": [
+                "step"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "state_based",
+          "label": "State-Based Formulation",
+          "children": [
+            {
+              "key": "relevance_feedback",
+              "label": "Relevance Feedback",
+              "children": [
+                {
+                  "key": "add_positive",
+                  "label": "Add Positive",
+                  "description": "A keyframe is marked as relevant (attribute: origin = grid | image viewer | keyboard | player | slideshow | summary).",
+                  "ui": "ResultsGrid.handleRFPositive, ImageModal, keyboard 'p' -> +page.addRFPositiveByImg",
+                  "equivalent": "Exquisitor: Add Positive; PraK: Use Label",
+                  "value": "frame_id of the labelled keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "origin"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "add_negative",
+                  "label": "Add Negative",
+                  "description": "A keyframe is marked as not relevant.",
+                  "ui": "ResultsGrid.handleRFNegative, ImageModal, keyboard 'n' -> +page.addRFNegativeByImg",
+                  "equivalent": "Exquisitor: Add Negative; PraK: Use Label",
+                  "value": "frame_id of the labelled keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "origin"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "remove_label",
+                  "label": "Remove Label",
+                  "description": "A positive or negative label is removed: by labelling the keyframe again with the same polarity, or from the feedback lists (attribute: polarity). Labelling with the opposite polarity is logged as Add Positive / Add Negative and replaces the previous label.",
+                  "ui": "RFLists -> +page.handleRemovePositive / handleRemoveNegative; toggles in sessionStore",
+                  "equivalent": "Exquisitor: revise labeled items",
+                  "value": "frame_id of the keyframe.",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "polarity",
+                    "origin"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "add_submitted_positives",
+                  "label": "Add Submitted to Positives",
+                  "description": "All previously submitted keyframes are added as positives in one action.",
+                  "ui": "+page.addSubmittedToRFPositive",
+                  "equivalent": "-",
+                  "value": "Number of keyframes added.",
+                  "fields": [
+                    "count"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "toggle_feedback",
+                  "label": "Enable/Disable Feedback",
+                  "description": "Relevance feedback is switched on or off for subsequent queries.",
+                  "ui": "SidebarRight RF toggle -> +page",
+                  "equivalent": "-",
+                  "value": "New state: true | false.",
+                  "fields": [
+                    "enabled"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "change_method",
+                  "label": "Change Feedback Method",
+                  "description": "The relevance feedback algorithm is changed.",
+                  "ui": "SidebarRight RF method select -> +page",
+                  "equivalent": "PraK: Bayes / Rocchio choice",
+                  "value": "New method name.",
+                  "fields": [
+                    "name",
+                    "from"
+                  ],
+                  "logged": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "query_submission",
+      "label": "Query Submission",
+      "description": "Execution of a query against the backend. One event per executed search. The leaf is the query type, derived from the query state at submission (structure: one step or two or more steps; content modality: text, image, both, or metadata filters only; relevance feedback takes precedence). Metadata filters used together with text or images, the models, the translation state and the 'trigger' (explicit search or the gesture that caused it) are attributes.",
+      "children": [
+        {
+          "key": "textual",
+          "label": "Textually-Constrained Queries",
+          "children": [
+            {
+              "key": "text_query",
+              "label": "Text Query",
+              "description": "One enabled step whose content is text only (metadata filters may be attached as attribute).",
+              "ui": "SidebarSearch.doSearch / Enter -> +page.runSearch -> searchController._doSearch",
+              "equivalent": "PraK, Exquisitor: Text Query",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            },
+            {
+              "key": "temporal_text_query",
+              "label": "Temporal Text Query",
+              "description": "Two or more enabled steps, all with text-only content (metadata filters may be attached as attribute).",
+              "ui": "same as Text Query",
+              "equivalent": "PraK, Exquisitor: Temporal Query",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            },
+            {
+              "key": "metadata_query",
+              "label": "Metadata Query",
+              "description": "One enabled step containing only metadata filters, with no text and no image.",
+              "ui": "same as Text Query",
+              "equivalent": "-",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            },
+            {
+              "key": "temporal_metadata_query",
+              "label": "Temporal Metadata Query",
+              "description": "Two or more enabled steps, all containing only metadata filters.",
+              "ui": "same as Text Query",
+              "equivalent": "-",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "multimodal",
+          "label": "Multimodal Queries",
+          "description": "Queries combining text and example images.",
+          "children": [
+            {
+              "key": "multimodal_query",
+              "label": "Multimodal Query",
+              "description": "One enabled step containing both text and an example image.",
+              "ui": "same as Text Query (image attached to or similarity step constrained with text)",
+              "equivalent": "-",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            },
+            {
+              "key": "temporal_multimodal_query",
+              "label": "Temporal Multimodal Query",
+              "description": "Two or more enabled steps where text and images both occur, in the same step or in different steps.",
+              "ui": "same as Text Query",
+              "equivalent": "-",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "state_based",
+          "label": "State-Based Query Submission",
+          "children": [
+            {
+              "key": "visual_similarity_query",
+              "label": "Visual Similarity Query",
+              "description": "One enabled step whose content is an example image only. Also the leaf of one-gesture 'more like this' searches (attribute: origin = grid | image viewer | keyboard | player | slideshow | drop).",
+              "ui": "ResultsGrid.handleSimilarity, ImageModal, Slideshow/Player capture, keyboard 'i', +page.onGlobalDrop -> +page.addSimilarityAsSearchStep",
+              "equivalent": "PraK: Image Query",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback",
+                "origin"
+              ],
+              "logged": true
+            },
+            {
+              "key": "temporal_visual_similarity_query",
+              "label": "Temporal Visual Similarity Query",
+              "description": "Two or more enabled steps, all with image-only content.",
+              "ui": "same as Text Query",
+              "equivalent": "-",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            },
+            {
+              "key": "relevance_feedback_query",
+              "label": "Relevance Feedback Query",
+              "description": "The query is executed with relevance feedback enabled and at least one labelled keyframe. Takes precedence over all other types; structure and modality remain attributes.",
+              "ui": "any search with RF enabled (searchController._doSearch)",
+              "equivalent": "PraK: Bayes / Rocchio; Exquisitor: SVM",
+              "value": "Text of the enabled steps joined with ' >> ' (image steps as 'image:<frame_id>').",
+              "fields": [
+                "queryId",
+                "trigger",
+                "request",
+                "translation",
+                "steps",
+                "modality",
+                "filters",
+                "feedback"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "qa_agent",
+          "label": "QA Agent",
+          "description": "Questions asked to the conversational question-answering agent.",
+          "children": [
+            {
+              "key": "ask",
+              "label": "Ask Question",
+              "description": "A natural-language question is sent to the QA agent.",
+              "ui": "SidebarSearch.runQaAgent -> +page.askQaAgent",
+              "equivalent": "-",
+              "value": "Question text.",
+              "fields": [
+                "text"
+              ],
+              "logged": true
+            },
+            {
+              "key": "stop",
+              "label": "Stop Answer",
+              "description": "A running QA agent answer is interrupted, by the user or by a reset.",
+              "ui": "+page.stopQaAgent",
+              "equivalent": "-",
+              "value": "Question being answered.",
+              "fields": [
+                "durationMs"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "reset",
+          "label": "Reset",
+          "children": [
+            {
+              "key": "reset_application",
+              "label": "Reset Application",
+              "description": "Query, results and feedback are cleared after confirmation.",
+              "ui": "AdaptiveTabLayout reset button -> +page.resetApp",
+              "equivalent": "PraK: Reset; Exquisitor: Clear Search",
+              "value": "Empty.",
+              "fields": [
+                "origin"
+              ],
+              "logged": true
+            },
+            {
+              "key": "clear_results",
+              "label": "Clear Results",
+              "description": "The current result set is cleared, the query is kept.",
+              "ui": "+page.onClearResults",
+              "equivalent": "Exquisitor: Clear Search",
+              "value": "Empty.",
+              "fields": [
+                "queryId"
+              ],
+              "logged": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "traversing",
+      "label": "Traversing",
+      "description": "Moving to a different set of search results by replacing the whole query state with a stored one (session history or saved queries), whose results are shown immediately.",
+      "children": [
+        {
+          "key": "session_history",
+          "label": "Session History",
+          "children": [
+            {
+              "key": "history_navigation",
+              "label": "History Back/Forward",
+              "description": "Browser back or forward restores a previous query state (attribute: direction, when determinable).",
+              "ui": "window popstate -> +page.handlePopState -> restoreFromURLState",
+              "equivalent": "PraK: Back / Forward",
+              "value": "URL query string of the restored state.",
+              "fields": [
+                "direction"
+              ],
+              "logged": true
+            },
+            {
+              "key": "restore_recent_search",
+              "label": "Restore Recent Search",
+              "description": "A query from the recent-searches list is restored.",
+              "ui": "RecentSearches.selectSearch -> SidebarSearch.handleSelectRecentSearch -> +page.handleRestoreRecentSearch",
+              "equivalent": "Exquisitor: Select History Tab",
+              "value": "Text of the restored query (steps joined with ' >> ').",
+              "fields": [
+                "steps"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "saved_queries",
+          "label": "Saved Queries",
+          "children": [
+            {
+              "key": "load_template",
+              "label": "Load Template",
+              "description": "A user-saved query template replaces the current query and its results are shown.",
+              "ui": "QueryTemplatesPanel.handleLoadTemplate -> SidebarSearch.applyQueriesToURLAndRestore -> +page.handleRestoreFromURL",
+              "equivalent": "-",
+              "value": "Template name.",
+              "fields": [
+                "name",
+                "steps"
+              ],
+              "logged": true
+            },
+            {
+              "key": "load_example",
+              "label": "Load Example Query",
+              "description": "A built-in example query from the welcome screen replaces the current query and its results are shown.",
+              "ui": "WelcomeHero -> +page.loadExampleQuery",
+              "equivalent": "-",
+              "value": "Text of the example query (steps joined with ' >> ').",
+              "fields": [
+                "steps"
+              ],
+              "logged": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "answer_submission",
+      "label": "Answer Submission",
+      "description": "Submitting an answer to the evaluation server (DRES). The outcome (accepted, verdict) is an attribute.",
+      "children": [
+        {
+          "key": "frame_answer",
+          "label": "Frame Answer",
+          "description": "A keyframe or a player timestamp is submitted (attribute: origin = grid | image viewer | keyboard | player | slideshow | summary).",
+          "ui": "+page.submitByImgId -> dresController.submitByImgId / submitFrameToDres",
+          "equivalent": "PraK, Exquisitor: Image Answer",
+          "value": "frame_id of the submitted keyframe (or of the nearest keyframe for player submissions).",
+          "fields": [
+            "submissionId",
+            "queryId",
+            "displayId",
+            "item",
+            "frame_id",
+            "frame_t",
+            "rank",
+            "position",
+            "t",
+            "origin",
+            "challengeType"
+          ],
+          "logged": true
+        },
+        {
+          "key": "text_answer",
+          "label": "Text Answer",
+          "description": "A textual answer is submitted (Q&A tasks).",
+          "ui": "+page.handleQaAnswerSubmit -> dresController.submitTextAnswer",
+          "equivalent": "PraK, Exquisitor: Text Answer",
+          "value": "Submitted answer text.",
+          "fields": [
+            "submissionId",
+            "text",
+            "challengeType"
+          ],
+          "logged": true
+        }
+      ]
+    },
+    {
+      "key": "browsing",
+      "label": "Browsing",
+      "description": "Exploration and inspection of retrieved results.",
+      "children": [
+        {
+          "key": "inter_video",
+          "label": "Inter-Video",
+          "description": "Inspection of the ranked result set, which spans many videos.",
+          "children": [
+            {
+              "key": "inspection",
+              "label": "Inspection",
+              "children": [
+                {
+                  "key": "scroll",
+                  "label": "Scroll",
+                  "description": "The user scrolls the result grid (wheel, touch, scrollbar, scroll keys, scroll-to-top button). One event once the grid stops moving, with the range of display positions now on screen; the keyframes are in the display file. Changes the user did not make (the first view of a display, back to the top after a search, a resize) are system.viewport records.",
+                  "ui": "ResultsGrid.handleScroll, scroll-to-top button",
+                  "equivalent": "PraK, Exquisitor: Scroll",
+                  "value": "Range of the display positions on screen, '<first>-<last>'.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "view",
+                    "first",
+                    "last"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "hover",
+                  "label": "Hover",
+                  "description": "The pointer rests on a result keyframe. One event per keyframe, stamped when the pointer entered, with the time it stayed on it; leaving and coming back within 1 s without resting on another keyframe is the same hover. Hovers shorter than 300 ms (the pointer passing over) are not logged.",
+                  "ui": "ResultsGrid card mouseenter/mouseleave (to be added)",
+                  "equivalent": "PraK, Exquisitor: Hover",
+                  "value": "frame_id of the hovered keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "durationMs"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "move_selection",
+                  "label": "Move Selection",
+                  "description": "The keyboard selection moves across the grid without opening the image viewer.",
+                  "ui": "Keybindings arrow keys (no modal open)",
+                  "equivalent": "-",
+                  "value": "frame_id of the newly selected keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "direction"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "image_viewer",
+                  "label": "Image Viewer",
+                  "description": "The enlarged view of a single result keyframe.",
+                  "children": [
+                    {
+                      "key": "open",
+                      "label": "Open Image Viewer",
+                      "description": "A result keyframe is opened in the enlarged image viewer.",
+                      "ui": "ResultsGrid.handleOpen / Enter -> +page.openModal",
+                      "equivalent": "PraK: Enlarge",
+                      "value": "frame_id of the opened keyframe.",
+                      "fields": [
+                        "queryId",
+                        "displayId",
+                        "item",
+                        "frame_id",
+                        "frame_t",
+                        "rank",
+                        "position",
+                        "origin"
+                      ],
+                      "logged": true
+                    },
+                    {
+                      "key": "navigate",
+                      "label": "Navigate Image Viewer",
+                      "description": "The image viewer moves to the previous/next result.",
+                      "ui": "+page.navigateImage, Keybindings arrows (modal open)",
+                      "equivalent": "-",
+                      "value": "frame_id of the keyframe now shown.",
+                      "fields": [
+                        "queryId",
+                        "displayId",
+                        "item",
+                        "frame_id",
+                        "frame_t",
+                        "rank",
+                        "position",
+                        "from",
+                        "direction"
+                      ],
+                      "logged": true
+                    },
+                    {
+                      "key": "close",
+                      "label": "Close Image Viewer",
+                      "description": "The image viewer is closed.",
+                      "ui": "+page.closeModal",
+                      "equivalent": "PraK: Smaller",
+                      "value": "frame_id shown when closing.",
+                      "fields": [
+                        "item",
+                        "frame_id",
+                        "frame_t",
+                        "durationMs"
+                      ],
+                      "logged": true
+                    }
+                  ]
+                },
+                {
+                  "key": "close_up",
+                  "label": "Close Up",
+                  "children": [
+                    {
+                      "key": "enlarge_keyframes",
+                      "label": "Enlarge Keyframes",
+                      "description": "Keyframes in the grid are made larger (fewer per row).",
+                      "ui": "AdaptiveTabLayout.adjustKeyframeSize, '+' key -> +page.adjustActiveImageViewScale",
+                      "equivalent": "PraK: Enlarge",
+                      "value": "New keyframe size.",
+                      "fields": [
+                        "view",
+                        "from",
+                        "to"
+                      ],
+                      "logged": true
+                    },
+                    {
+                      "key": "shrink_keyframes",
+                      "label": "Shrink Keyframes",
+                      "description": "Keyframes in the grid are made smaller (more per row).",
+                      "ui": "AdaptiveTabLayout.adjustKeyframeSize, '-' key -> +page.adjustActiveImageViewScale",
+                      "equivalent": "PraK: Smaller",
+                      "value": "New keyframe size.",
+                      "fields": [
+                        "view",
+                        "from",
+                        "to"
+                      ],
+                      "logged": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "arrangement",
+              "label": "Arrangement",
+              "description": "Re-arranging the current result set without issuing a new query.",
+              "children": [
+                {
+                  "key": "group_by",
+                  "label": "Change Grouping",
+                  "description": "The grouping mode changes (e.g. by rank, by video, by date).",
+                  "ui": "AdaptiveTabLayout.setMode / MainToolbar -> uiStore.setViewMode",
+                  "equivalent": "PraK: Unique Frames / On Line",
+                  "value": "New grouping mode.",
+                  "fields": [
+                    "from",
+                    "to",
+                    "queryId"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "sort",
+                  "label": "Change Sorting",
+                  "description": "The ordering of the result set changes.",
+                  "ui": "AdaptiveTabLayout.setSortMode / MainToolbar -> uiStore.setSortMode",
+                  "equivalent": "PraK: Sorting",
+                  "value": "New sort mode.",
+                  "fields": [
+                    "from",
+                    "to",
+                    "queryId"
+                  ],
+                  "logged": true
+                }
+              ]
+            },
+            {
+              "key": "load_video_summary",
+              "label": "Load Video Summary",
+              "description": "The keyframes of a video, or of all videos in the same hour/day, are shown in the summary view (attribute: scope = video | hour | day). Covers opening the summary and changing its scope.",
+              "ui": "ResultsGrid summary button, ImageModal, keyboard 'v' -> +page.openVideoSummary; VideoSummaryModal.requestScope",
+              "equivalent": "PraK: Video Summary; Exquisitor: Load Video Summary (both classify it as Query Submission)",
+              "value": "Video (or, for image collections, group) whose summary is loaded.",
+              "fields": [
+                "queryId",
+                "displayId",
+                "item",
+                "frame_id",
+                "frame_t",
+                "rank",
+                "position",
+                "group",
+                "scope",
+                "origin"
+              ],
+              "logged": true
+            },
+            {
+              "key": "pinning",
+              "label": "Pinning",
+              "description": "Keeping keyframes aside for later inspection.",
+              "children": [
+                {
+                  "key": "pin_image",
+                  "label": "Pin Image",
+                  "description": "A keyframe is added to the pinned images.",
+                  "ui": "+page.pinImage",
+                  "equivalent": "-",
+                  "value": "frame_id of the pinned keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "origin"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "unpin_image",
+                  "label": "Unpin Image",
+                  "description": "A pinned keyframe is removed, or all pinned images are cleared (attribute: all).",
+                  "ui": "+page.pinImage (toggle) / unpinImage / clearPinnedImages",
+                  "equivalent": "-",
+                  "value": "frame_id of the unpinned keyframe (empty when all).",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "all"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "open_pinned_image",
+                  "label": "Open Pinned Image",
+                  "description": "A pinned keyframe is opened in the image viewer.",
+                  "ui": "+page.openPinnedImage",
+                  "equivalent": "-",
+                  "value": "frame_id of the opened keyframe.",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t"
+                  ],
+                  "logged": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "intra_video",
+          "label": "Intra-Video",
+          "description": "Inspection of the content of a single video.",
+          "children": [
+            {
+              "key": "video_player",
+              "label": "Video Player",
+              "children": [
+                {
+                  "key": "open",
+                  "label": "Open Player",
+                  "description": "The player opens at a keyframe or at the video start (attribute: viewer = video | slideshow; the slideshow replaces the video player for image collections or when configured).",
+                  "ui": "ResultsGrid.handleOpenVideoPlayer / handleOpenVideoPlayerFromStart -> +page.openVideoPlayerBy (useSlideshowModal decides the viewer)",
+                  "equivalent": "PraK, Exquisitor: Open Player",
+                  "value": "Video (or, for image collections, group) opened.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "group",
+                    "t",
+                    "viewer",
+                    "origin"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "close",
+                  "label": "Close Player",
+                  "description": "The player (video or slideshow) is closed.",
+                  "ui": "VideoPlayerModal / SlideshowModal close -> +page",
+                  "equivalent": "PraK, Exquisitor: Close Player",
+                  "value": "Video (or, for image collections, group) closed.",
+                  "fields": [
+                    "item",
+                    "group",
+                    "viewer",
+                    "durationMs"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "shot_preview",
+                  "label": "Shot Preview",
+                  "description": "The shot around a keyframe is played in place over the grid (right click), without opening the player. Logged when the preview closes, stamped when it opened.",
+                  "ui": "ResultsGrid.handleContextPreview -> VideoOverlay",
+                  "equivalent": "Exquisitor: Toggle Video Info",
+                  "value": "frame_id of the previewed keyframe.",
+                  "fields": [
+                    "queryId",
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "rank",
+                    "position",
+                    "durationMs"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "play",
+                  "label": "Play",
+                  "description": "Playback starts.",
+                  "ui": "VideoPlayerModal.togglePlayPause",
+                  "equivalent": "PraK, Exquisitor: Play",
+                  "value": "item.",
+                  "fields": [
+                    "item",
+                    "t"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "pause",
+                  "label": "Pause",
+                  "description": "Playback stops.",
+                  "ui": "VideoPlayerModal.togglePlayPause",
+                  "equivalent": "PraK, Exquisitor: Stop",
+                  "value": "item.",
+                  "fields": [
+                    "item",
+                    "t"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "seek",
+                  "label": "Seek",
+                  "description": "The playback position jumps (attribute: via = timeline | keyframe strip | wheel | key).",
+                  "ui": "VideoPlayerModal seekTimeline / seekKeyframe / seekWheel / handleTimelineKeydown",
+                  "equivalent": "PraK, Exquisitor: Skip",
+                  "value": "item.",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "from_t",
+                    "t",
+                    "via"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "frame_step",
+                  "label": "Frame Step",
+                  "description": "Playback moves frame by frame, backward or forward. A held key or button is logged as one event, with the number of frames stepped in count.",
+                  "ui": "VideoPlayerModal.stepFrame / startFrameStep, ',' '.' keys",
+                  "equivalent": "PraK, Exquisitor: Skip",
+                  "value": "item.",
+                  "fields": [
+                    "item",
+                    "from_t",
+                    "t",
+                    "count",
+                    "direction"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "change_speed",
+                  "label": "Change Speed",
+                  "description": "The playback rate changes.",
+                  "ui": "VideoPlayerModal speed control, '<' '>' keys",
+                  "equivalent": "-",
+                  "value": "New playback rate.",
+                  "fields": [
+                    "item",
+                    "from",
+                    "to"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "change_volume",
+                  "label": "Change Volume",
+                  "description": "Volume changes or audio is muted/unmuted.",
+                  "ui": "VideoPlayerModal.setVolume / mute toggle",
+                  "equivalent": "-",
+                  "value": "New volume (0-1), or 'muted' / 'unmuted'.",
+                  "fields": [
+                    "item",
+                    "from",
+                    "to"
+                  ],
+                  "logged": true
+                }
+              ]
+            },
+            {
+              "key": "summary_inspection",
+              "label": "Summary Inspection",
+              "description": "Inspection of the keyframes of one video in the video summary view (loading the summary is Query Submission > Load Video Summary).",
+              "children": [
+                {
+                  "key": "scroll",
+                  "label": "Summary Scroll",
+                  "description": "The user scrolls the summary grid (wheel, touch, scrollbar, scroll keys). One event once the grid stops moving, with the range of display positions now on screen; the keyframes are in the summary's display file. Changes the user did not make (the first view, VISIONE scrolling to the selected keyframe) are system.viewport records.",
+                  "ui": "VideoSummaryModal -> ResultsGrid.handleScroll",
+                  "equivalent": "PraK: Summary Scroll; Exquisitor: Summary Scroll",
+                  "value": "Range of the display positions on screen, '<first>-<last>'.",
+                  "fields": [
+                    "displayId",
+                    "view",
+                    "first",
+                    "last"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "hover",
+                  "label": "Summary Hover",
+                  "description": "The pointer rests on a summary keyframe. Same rules as the results Hover.",
+                  "ui": "VideoSummaryModal -> ResultsGrid card (to be added)",
+                  "equivalent": "PraK: Summary Hover",
+                  "value": "frame_id of the hovered keyframe.",
+                  "fields": [
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "position",
+                    "durationMs"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "open_frame",
+                  "label": "Open Summary Frame",
+                  "description": "A summary keyframe is opened in the image viewer.",
+                  "ui": "VideoSummaryModal.openSummaryImageModal",
+                  "equivalent": "PraK: Summary Enlarge",
+                  "value": "frame_id of the opened keyframe.",
+                  "fields": [
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "position"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "navigate_frame",
+                  "label": "Navigate Summary Frames",
+                  "description": "The image viewer moves to the previous/next summary keyframe.",
+                  "ui": "VideoSummaryModal.navigateSummaryImageModal",
+                  "equivalent": "-",
+                  "value": "frame_id of the keyframe now shown.",
+                  "fields": [
+                    "displayId",
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "position",
+                    "from",
+                    "direction"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "close",
+                  "label": "Close Summary",
+                  "description": "The summary view is closed.",
+                  "ui": "VideoSummaryModal close",
+                  "equivalent": "-",
+                  "value": "Video (or, for image collections, group) of the summary.",
+                  "fields": [
+                    "item",
+                    "group",
+                    "scope",
+                    "durationMs"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "pin_summary",
+                  "label": "Pin Summary",
+                  "description": "The current video summary is pinned, unpinned or a pinned summary is reopened (attribute: op = pin | unpin | open).",
+                  "ui": "+page.pinCurrentVideoSummary / unpinVideoSummary / openPinnedVideoSummary",
+                  "equivalent": "-",
+                  "value": "Video (or, for image collections, group) of the summary.",
+                  "fields": [
+                    "item",
+                    "group",
+                    "scope",
+                    "kind"
+                  ],
+                  "logged": true
+                }
+              ]
+            },
+            {
+              "key": "slideshow",
+              "label": "Slideshow",
+              "description": "Sequential browsing of the keyframes of one video, in the slideshow viewer (opened and closed through Video Player > Open/Close Player with viewer = slideshow).",
+              "children": [
+                {
+                  "key": "step",
+                  "label": "Previous/Next",
+                  "description": "The slideshow moves to the previous or next keyframe (via = button | timeline | image_viewer), or autoplay advances it (via = autoplay).",
+                  "ui": "SlideshowModal.move",
+                  "equivalent": "-",
+                  "value": "frame_id of the keyframe now shown.",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "group",
+                    "to",
+                    "direction",
+                    "via"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "jump",
+                  "label": "Jump",
+                  "description": "The slideshow jumps to a keyframe via the timeline.",
+                  "ui": "SlideshowModal.jumpToIndex",
+                  "equivalent": "-",
+                  "value": "frame_id of the keyframe now shown.",
+                  "fields": [
+                    "item",
+                    "frame_id",
+                    "frame_t",
+                    "group",
+                    "to",
+                    "via"
+                  ],
+                  "logged": true
+                },
+                {
+                  "key": "autoplay",
+                  "label": "Autoplay",
+                  "description": "Automatic advance is switched on/off or its delay changes.",
+                  "ui": "SlideshowModal.toggleAutoPlay / setAutoPlayDelay",
+                  "equivalent": "-",
+                  "value": "'on' | 'off' | new delay in ms.",
+                  "fields": [
+                    "item",
+                    "group",
+                    "kind",
+                    "enabled",
+                    "to"
+                  ],
+                  "logged": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "label": "Other",
+      "comparable": false,
+      "description": "Interactions that do not take part in the search process. Logged for completeness, excluded from cross-system comparison.",
+      "children": [
+        {
+          "key": "session",
+          "label": "Session",
+          "children": [
+            {
+              "key": "session_start",
+              "label": "Session Start",
+              "description": "The application is loaded and logging starts (including the initial URL restore).",
+              "ui": "+page onMount -> interactionLogger.initSession",
+              "equivalent": "-",
+              "value": "Page URL query string at load.",
+              "fields": [
+                "challengeType",
+                "evaluationId"
+              ],
+              "logged": true
+            },
+            {
+              "key": "change_collection",
+              "label": "Change Collection",
+              "description": "The user switches to another collection (a named API service, one per dataset) from the toolbar. VISIONE then reloads on its API service: the next records belong to a new page load, whose segment_start settings name the collection.",
+              "ui": "ApiServiceSelect (toolbar) -> +page.switchApiService",
+              "equivalent": "-",
+              "value": "Name of the new collection as set in Settings (\"default\" = the built-in API service).",
+              "fields": [
+                "from",
+                "url"
+              ],
+              "logged": true
+            },
+            {
+              "key": "logging_paused",
+              "label": "Logging Paused/Resumed",
+              "description": "Logging is suspended during the guided tour and resumed afterwards.",
+              "ui": "tourStore.active -> interactionLogger.setPaused",
+              "equivalent": "-",
+              "value": "'paused' | 'resumed'.",
+              "fields": [
+                "kind"
+              ],
+              "logged": true
+            },
+            {
+              "key": "page_visibility",
+              "label": "Page Visibility",
+              "description": "The VISIONE tab is hidden (another tab, window minimized, screen locked) or shown again. Window focus is not logged: it also changes with DevTools, the address bar or a confirmation dialog while the page stays in view.",
+              "ui": "document visibilitychange (+page onMount)",
+              "equivalent": "-",
+              "value": "'hidden' | 'visible'.",
+              "fields": [
+                "awayMs"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "configuration",
+          "label": "Configuration",
+          "children": [
+            {
+              "key": "change_settings",
+              "label": "Change Settings",
+              "description": "Application settings change (attribute: changed keys and values).",
+              "ui": "SettingsModal.flushSave -> +page.applySettings",
+              "equivalent": "-",
+              "value": "Changed setting keys, comma separated.",
+              "fields": [
+                "changes"
+              ],
+              "logged": true
+            },
+            {
+              "key": "change_challenge",
+              "label": "Change Challenge Type",
+              "description": "The competition task type (KIS, AVS, Q&A, ...) is changed.",
+              "ui": "+page.handleChangeChallengeType",
+              "equivalent": "-",
+              "value": "New challenge type.",
+              "fields": [
+                "from",
+                "to"
+              ],
+              "logged": true
+            },
+            {
+              "key": "select_evaluation",
+              "label": "Select DRES Evaluation",
+              "description": "The target DRES evaluation is selected.",
+              "ui": "+page.handleSetEvaluationId",
+              "equivalent": "-",
+              "value": "New evaluation id.",
+              "fields": [
+                "evaluationId",
+                "name"
+              ],
+              "logged": true
+            }
+          ]
+        },
+        {
+          "key": "interface",
+          "label": "Interface Control",
+          "children": [
+            {
+              "key": "toggle_panel",
+              "label": "Show/Hide Panel",
+              "description": "The left (query) or right (feedback and pins) side panel is shown or hidden.",
+              "ui": "uiStore sidebar toggles / setSidebar*Width / focusRightTab, key 't'",
+              "equivalent": "-",
+              "value": "Panel: left | right.",
+              "fields": [
+                "name",
+                "kind",
+                "enabled"
+              ],
+              "logged": true
+            },
+            {
+              "key": "manage_saved",
+              "label": "Manage Templates/History",
+              "description": "A query template is saved, renamed or deleted, or recent searches are removed (kind = save_template | rename_template | delete_template | remove_recent_search | clear_recent_searches).",
+              "ui": "QueryTemplatesPanel save/rename/delete, RecentSearches remove/clear",
+              "equivalent": "-",
+              "value": "Template name or recent-search text.",
+              "fields": [
+                "kind",
+                "name"
+              ],
+              "logged": true
+            },
+            {
+              "key": "manage_logs",
+              "label": "Export/Delete Logs",
+              "description": "Interaction logs are exported or deleted.",
+              "ui": "+page log export / delete",
+              "equivalent": "-",
+              "value": "'save' | 'export' | 'delete' | 'change_folder'.",
+              "fields": [
+                "kind",
+                "count"
+              ],
+              "logged": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "logVersion": 1,
+  "attributes": {
+    "queryId": {
+      "type": "string",
+      "description": "Identifier of an executed search. Links a Query Submission event to its system.query_result, to system.display records and to the result/display files. Browsing events carry the queryId of the result set they refer to."
+    },
+    "displayId": {
+      "type": "string",
+      "description": "Identifier of a display file. Events about a grid carry the displayId of the display file describing what the grid showed; position refers to it."
+    },
+    "trigger": {
+      "type": "string",
+      "description": "Why a search was executed: 'explicit' (Search button or Enter) or the id of the leaf whose gesture caused it."
+    },
+    "request": {
+      "type": "object",
+      "description": "Exact JSON body sent to the backend (POST /search for queries). Re-sending it reproduces the query."
+    },
+    "translation": {
+      "type": "object",
+      "description": "Automatic translation state of a query: {applied: boolean, steps: [{step (1-based), original, translated}]}."
+    },
+    "steps": {
+      "type": "integer",
+      "description": "Number of enabled query steps in the submitted query."
+    },
+    "modality": {
+      "type": "string",
+      "description": "Content modality of the submitted query: text | image | multimodal | metadata."
+    },
+    "filters": {
+      "type": "string[]",
+      "description": "Metadata filter families used in the query: time, location, sensor, identifier, other."
+    },
+    "feedback": {
+      "type": "object",
+      "description": "Relevance feedback sent with the query: {positive: n, negative: n} (the labelled ids are in request)."
+    },
+    "item": {
+      "type": "string",
+      "description": "DRES media item the keyframe belongs to: the video id for video collections (V3C, LHE, MVK); for image collections (LSC) the image id itself, equal to frame_id."
+    },
+    "frame_id": {
+      "type": "string",
+      "description": "VISIONE identifier of the keyframe (image) shown, e.g. '14062_78'. Specific to VISIONE: use item and frame_t to compare with other systems."
+    },
+    "frame_t": {
+      "type": "number",
+      "description": "Time in seconds, from the start of item, at which frame_id appears (the dataset's declared item time, e.g. middle_time_seconds). Absent for image collections and when unknown."
+    },
+    "group": {
+      "type": "string",
+      "description": "Image collections only: the group of images a summary or slideshow covers (e.g. the LSC hour bucket '20190101_12'). For video collections the video is given as item."
+    },
+    "rank": {
+      "type": "integer",
+      "description": "1-based rank of the keyframe in the backend result set of queryId (for temporal queries, the rank of its tuple), as in the result file. Not the on-screen position."
+    },
+    "position": {
+      "type": "integer",
+      "description": "1-based position of the keyframe in the displayed order, counted left to right and top to bottom, as in the display file displayId."
+    },
+    "view": {
+      "type": "string",
+      "description": "Grid the event happened in: results | summary."
+    },
+    "first": {
+      "type": "integer",
+      "description": "Smallest display position on screen (1-based; the position of the display file named by displayId)."
+    },
+    "last": {
+      "type": "integer",
+      "description": "Largest display position on screen (1-based)."
+    },
+    "durationMs": {
+      "type": "integer",
+      "description": "Duration of the interaction in milliseconds; the interaction started at timestamp - durationMs."
+    },
+    "step": {
+      "type": "integer",
+      "description": "1-based number of the query step the action applies to (the first step is 1), as shown in the UI."
+    },
+    "text": {
+      "type": "string",
+      "description": "Text content (query step text, answer text, question)."
+    },
+    "keystrokes": {
+      "type": "integer",
+      "description": "Number of input events of the formulation: each typed character, deletion, paste or undo counts one, whatever its length. The sum of inserts, deletes and pastes, plus undo/redo."
+    },
+    "inserts": {
+      "type": "integer",
+      "description": "Input events of the formulation that typed text (characters, new lines, IME composition, autocorrect)."
+    },
+    "deletes": {
+      "type": "integer",
+      "description": "Input events of the formulation that deleted text (backspace, delete, cut)."
+    },
+    "pastes": {
+      "type": "integer",
+      "description": "Input events of the formulation that pasted or dropped text, each counting one whatever its length."
+    },
+    "editMs": {
+      "type": "integer",
+      "description": "Time from the first to the last input event of the formulation, in milliseconds: how long the user took to write the text."
+    },
+    "awayMs": {
+      "type": "integer",
+      "description": "On page_visibility \"visible\": how long the page was hidden, in milliseconds."
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "New on/off state after the action."
+    },
+    "origin": {
+      "type": "string",
+      "description": "UI element the gesture came from: grid | image_viewer | keyboard | player | slideshow | summary | feedback_list | pinned | toolbar | drop."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Variant of the action; allowed values are given in the leaf definition."
+    },
+    "from": {
+      "type": "number|string",
+      "description": "Previous value (1-based index or step number, frame_id, setting value, previous collection name, or the text of a query step when the user started editing it; absent when the step was empty). Playback positions use from_t."
+    },
+    "to": {
+      "type": "number|string",
+      "description": "New value (1-based index or step number, or setting value). Playback positions use t."
+    },
+    "via": {
+      "type": "string",
+      "description": "Control used: timeline | keyframe | wheel | key | button."
+    },
+    "t": {
+      "type": "number",
+      "description": "Playback position of the player in seconds from the start of item (not necessarily a keyframe: see frame_t)."
+    },
+    "from_t": {
+      "type": "number",
+      "description": "Playback position in seconds before the action (seek, frame step); t is the position after it."
+    },
+    "viewer": {
+      "type": "string",
+      "description": "Viewer that was opened or closed: video | slideshow."
+    },
+    "scope": {
+      "type": "string",
+      "description": "Scope of a video summary: video | hour | day."
+    },
+    "field": {
+      "type": "string",
+      "description": "Metadata field of a filter (e.g. year, location_country, video_id)."
+    },
+    "token": {
+      "type": "string",
+      "description": "Metadata filter as typed/stored (e.g. 'y:2019')."
+    },
+    "polarity": {
+      "type": "string",
+      "description": "positive | negative."
+    },
+    "name": {
+      "type": "string",
+      "description": "Name of a model, method, template, example or panel."
+    },
+    "direction": {
+      "type": "string",
+      "description": "back | forward | previous | next | unknown."
+    },
+    "all": {
+      "type": "boolean",
+      "description": "True when the action applied to all items at once."
+    },
+    "count": {
+      "type": "integer",
+      "description": "Number of items involved (keyframes, steps, files, or repeated frame steps)."
+    },
+    "submissionId": {
+      "type": "string",
+      "description": "Identifier linking an Answer Submission event to its system.submission_result."
+    },
+    "evaluationId": {
+      "type": "string",
+      "description": "DRES evaluation the answer was sent to. Absent when DRES submission is disabled."
+    },
+    "challengeType": {
+      "type": "string",
+      "description": "Task type selected in VISIONE when the event happened (KIS, AVS, Q&A, ...). Absent when DRES submission is disabled."
+    },
+    "changes": {
+      "type": "object",
+      "description": "Changed settings as {key: newValue}."
+    },
+    "fileName": {
+      "type": "string",
+      "description": "Name of an uploaded file."
+    },
+    "url": {
+      "type": "string",
+      "description": "URL of an external image, or of the API service of the new collection (change_collection)."
+    }
+  },
+  "system": [
+    {
+      "action": "system.segment_start",
+      "description": "First record of every event log file. Describes the session the segment belongs to.",
+      "value": "User folder name.",
+      "fields": {
+        "logVersion": "Version of this log format.",
+        "hierarchyVersion": "Version of the interaction hierarchy.",
+        "user": "User name used in file names.",
+        "memberId": "DRES member/user id; absent if not known.",
+        "segmentId": "Identifier of the segment (start timestamp of the segment).",
+        "pageLoadId": "Identifier of the page load; segments of the same page load share it.",
+        "challengeType": "Task type selected at segment start; absent when DRES submission is disabled.",
+        "evaluationId": "DRES evaluation selected at segment start; absent when DRES submission is disabled or none is selected.",
+        "settings": "Relevant settings at segment start (grouping, sorting, result limit, dedupe, translation, relevance feedback, models, collection name and its API service URL).",
+        "userAgent": "Browser user agent.",
+        "url": "Page URL query string."
+      }
+    },
+    {
+      "action": "system.query_result",
+      "description": "Outcome of an executed search. One per Query Submission event with the same queryId.",
+      "value": "Status: ok | cache | error | discarded (a newer query replaced it before the response was used).",
+      "fields": {
+        "queryId": "Query this result belongs to.",
+        "elapsedMs": "Time from sending the request to receiving the response.",
+        "count": "Number of results returned by the backend.",
+        "logged": "Number of results written to the result file.",
+        "data_file": "Relative path of the result file (for status 'cache', the file written when the query was first executed in this segment, if any).",
+        "error": "Error message for status 'error'."
+      }
+    },
+    {
+      "action": "system.display",
+      "description": "A logged grid (the result grid, or a video summary) was (re)built and a display file describing it was written. A summary opened again is a new display. The first system.viewport with the same displayId tells what was on screen.",
+      "value": "Cause: query (a new result set) | group_by | sort | layout (another setting changed the order, e.g. the per-group cap) | summary (a video summary was opened).",
+      "fields": {
+        "displayId": "Identifier of the display; events about this grid carry it.",
+        "view": "Grid described: results | summary.",
+        "queryId": "Results: query whose results are displayed.",
+        "item": "Summary: video of the summary (video collections).",
+        "group": "Summary: group of images of the summary (image collections).",
+        "scope": "Summary: video | hour | day.",
+        "display_file": "Relative path of the display file.",
+        "count": "Number of keyframes in the displayed order.",
+        "groupBy": "Results: grouping mode.",
+        "sort": "Results: sort mode.",
+        "dedupe": "Results: whether duplicate keyframes were removed when the result set was loaded."
+      }
+    },
+    {
+      "action": "system.viewport",
+      "description": "What a logged grid shows on screen changed without a user scroll: the first view of a display (after any automatic positioning, e.g. the summary centred on the selected keyframe), VISIONE scrolling the grid by itself, or a resize. Written once the grid has not moved for 600 ms. User scrolls are the Scroll events.",
+      "value": "Range of the display positions on screen, '<first>-<last>'.",
+      "fields": {
+        "displayId": "Display the positions refer to.",
+        "view": "Grid: results | summary.",
+        "first": "Smallest display position on screen (1-based).",
+        "last": "Largest display position on screen (1-based).",
+        "cause": "display (first view of this display) | auto_scroll (VISIONE scrolled the grid: back to the top, restored position, scroll to a keyframe) | layout (resize, card size)."
+      }
+    },
+    {
+      "action": "system.submission_result",
+      "description": "Outcome of an Answer Submission event with the same submissionId.",
+      "value": "Status: accepted | rejected | not_sent (the answer never reached DRES: submission disabled, cancelled by the user, or no evaluation selected) | error.",
+      "fields": {
+        "submissionId": "Submission this outcome belongs to.",
+        "verdict": "DRES verdict, when returned.",
+        "description": "DRES response message.",
+        "elapsedMs": "Time from sending to receiving the response.",
+        "evaluationId": "DRES evaluation the answer was sent to."
+      }
+    },
+    {
+      "action": "system.summary_loaded",
+      "description": "Keyframes of a video summary were received.",
+      "value": "Status: ok | error.",
+      "fields": {
+        "item": "Video of the summary (video collections).",
+        "group": "Group of images of the summary (image collections).",
+        "scope": "video | hour | day.",
+        "count": "Number of keyframes loaded.",
+        "elapsedMs": "Loading time."
+      }
+    }
+  ]
+}

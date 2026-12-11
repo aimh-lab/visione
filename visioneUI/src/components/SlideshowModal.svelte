@@ -237,6 +237,7 @@
     const frame = frames[currentIndex] || null;
     dispatch("playerAction", {
       action: reason,
+      offset,
       currentIndex,
       imgId: frame?.imgId || "",
       timestamp: frame?.timestamp

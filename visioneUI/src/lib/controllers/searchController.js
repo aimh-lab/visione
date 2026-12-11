@@ -29,7 +29,11 @@ export function createSearchController({
   isRestoringFromHistory, // () => boolean
   syncURL,                // (searchTextareas?) => void
   onTranslatedTextareas,   // ({ textareas, translatedCount }) => void
-  onSearchSnapshot        // ({ source, textareas, relevanceFeedback, resultSet, searchTime }) => void
+  onSearchSnapshot,       // ({ source, textareas, relevanceFeedback, resultSet, searchTime }) => void
+
+  // Interaction logging (see src/services/logging and docs/logging/LOGGING.md)
+  onQuerySubmit,          // ({ request, trigger, origin, translation, timestamp }) => queryId
+  onQueryResult           // ({ queryId, status: 'ok'|'cache'|'error'|'discarded', elapsedMs, resultSet?, request, error? }) => void
 }) {
   let reqId = 0;
   let debounceTimer = null;
@@ -327,9 +331,37 @@ export function createSearchController({
     const cacheEnabled = typeof getCacheEnabled === 'function' ? !!getCacheEnabled() : true;
 
     const start = Date.now();
+    let queryId = null;
+    let request = null;
+    // Exactly one outcome per submitted query: a failure while displaying an
+    // already-received result set must not add a second one.
+    let resultReported = false;
+    const reportResult = (status, extra = {}) => {
+      if (queryId == null || resultReported) return;
+      resultReported = true;
+      onQueryResult?.({ queryId, status, elapsedMs: Date.now() - start, request, ...extra });
+    };
 
     // 1) Cache
     try {
+      // The request body is built once, after translation: this exact object
+      // is both sent to the backend and logged.
+      request = api.buildSearchRequest(textareas, relevanceFeedback, temporalWindowForKey, queryResultK, temporalCandidateK);
+      if (request) {
+        queryId = onQuerySubmit?.({
+          request,
+          trigger: String(options?.trigger || 'explicit'),
+          origin: options?.origin,
+          timestamp: start,
+          translation: {
+            applied: translatedCount > 0,
+            steps: textareas
+              .map((t, index) => ({ step: index + 1, original: String(t?.translatedFrom || ''), translated: String(t?.value || '') }))
+              .filter((t) => t.original && t.original !== t.translated)
+          }
+        }) ?? null;
+      }
+
       const cached = cacheEnabled ? recentSearches.find(cacheKey) : null;
       if (cacheEnabled && cached?.results) {
         if (req !== reqId) return;
@@ -348,6 +380,7 @@ export function createSearchController({
           error: null
         });
 
+        reportResult('cache', { resultSet: cached.results });
         onSearchSnapshot?.({
           source: 'cache',
           textareas,
@@ -390,6 +423,7 @@ export function createSearchController({
         ? Number(getTemporalWindowSeconds())
         : undefined;
       const resultSet = await api.search({
+        request,
         textareas,
         relevanceFeedback,
         simReorder: false,
@@ -399,7 +433,12 @@ export function createSearchController({
         temporalCandidateK
       });
 
-      if (req !== reqId) return;
+      if (req !== reqId) {
+        reportResult('discarded');
+        return;
+      }
+
+      reportResult('ok', { resultSet });
 
       setSearchState({
         resultSet,
@@ -456,6 +495,7 @@ export function createSearchController({
         toasts.warning('No results found. Try different keywords.');
       }
     } catch (err) {
+      reportResult(req !== reqId ? 'discarded' : 'error', { error: err?.message ?? String(err) });
       if (req !== reqId) return;
 
       setSearchState({

@@ -6,6 +6,7 @@
   import RecentSearches from "../components/RecentSearches.svelte";
   import QueryTemplatesPanel from './QueryTemplatesPanel.svelte';
   import { recentSearches } from "../stores/recentSearches.js";
+  import { eventLogger, logEvent } from '../services/logging/eventLogger.js';
   import { queryTemplates } from "../stores/queryTemplates.js";
   import { marked } from 'marked';
   import DOMPurify from 'dompurify';
@@ -179,6 +180,13 @@
 
   function handleSelectRecentSearch(e) {
     const { textareas: savedTextareas } = e.detail;
+
+    const recentSteps = Array.isArray(savedTextareas) && savedTextareas.length > 0
+      ? savedTextareas.map((t) => [t?.similarityImgId ? `image:${t.similarityImgId}` : '', String(t?.value || '').trim()].filter(Boolean).join(' '))
+      : [String(e?.detail?.query || '').trim()];
+    const leaf = 'traversing.session_history.restore_recent_search';
+    logEvent(leaf, recentSteps.filter(Boolean).join(' >> '), { steps: recentSteps.filter(Boolean).length });
+    eventLogger.setNextQueryCause({ trigger: leaf });
 
     // Restore the exact saved query state so similarity steps are preserved.
     if (Array.isArray(savedTextareas) && savedTextareas.length > 0) {

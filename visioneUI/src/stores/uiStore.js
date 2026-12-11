@@ -4,6 +4,7 @@ import { APP_SETTINGS_DEFAULTS } from '../config/appDefaults.js';
 import { DRES_CHALLENGE_TYPES } from '../config/dresConfig.js';
 import { MIN_QUERY_RESULT_K, MAX_QUERY_RESULT_K, MIN_TEMPORAL_WINDOW_SECONDS, MAX_TEMPORAL_WINDOW_SECONDS, MIN_TEMPORAL_CANDIDATE_K, MAX_TEMPORAL_CANDIDATE_K } from '../config/searchLimits.js';
 import { warnFallback } from '../lib/fallbackWarn.js';
+import { normalizeApiServices, normalizeServiceName, normalizeServiceUrl } from '../lib/apiServices.js';
 
 const DEFAULT = {
   // Runtime UI (non-persistent)
@@ -108,6 +109,19 @@ function normalizeTimeBadgeTimezoneOverride(value, fallback = 'profile') {
   return fallback;
 }
 
+// The persisted services; settings saved before the list existed had one
+// "API services host override": it becomes a service named "custom", active
+// when the override was enabled.
+function hydrateApiServices(s, u) {
+  if (Array.isArray(s.apiServices)) {
+    return { apiServices: normalizeApiServices(s.apiServices), activeApiService: normalizeServiceName(s.activeApiService) };
+  }
+  const legacyUrl = normalizeServiceUrl(s.apiServicesHost);
+  if (!legacyUrl) return { apiServices: u.apiServices, activeApiService: u.activeApiService };
+  const enabled = s.apiServicesHostOverrideEnabled ?? true;
+  return { apiServices: [{ name: 'custom', url: legacyUrl }], activeApiService: enabled ? 'custom' : '' };
+}
+
 function normalizeDataserverHost(value, fallback = '') {
   const raw = String(value ?? '').trim();
   if (!raw) return '';
@@ -192,6 +206,14 @@ function createUIStore() {
   }
 
   const actions = {
+    /** Make `name` the active API service ('' = built-in), saved at once: the page reloads right after. */
+    selectApiService(name) {
+      const activeApiService = normalizeServiceName(name);
+      update((u) => ({ ...u, activeApiService }));
+      persist({ activeApiService });
+      flushPersist();
+    },
+
     hydrateFromSettings() {
       const s = appSettingsStore.get() || {};
       update(u => ({
@@ -215,8 +237,7 @@ function createUIStore() {
         resultsAutoFit: true,
         cacheEnabled: s.cacheEnabled ?? u.cacheEnabled,
         dedupeResults: s.dedupeResults ?? u.dedupeResults,
-        apiServicesHostOverrideEnabled: s.apiServicesHostOverrideEnabled ?? !!String(s.apiServicesHost || '').trim(),
-        apiServicesHost: normalizeDataserverHost(s.apiServicesHost, u.apiServicesHost),
+        ...hydrateApiServices(s, u),
         dataserverHostOverrideEnabled: s.dataserverHostOverrideEnabled ?? !!String(s.dataserverHost || '').trim(),
         dataserverHost: normalizeDataserverHost(s.dataserverHost, u.dataserverHost),
         justifyResultRows: s.justifyResultRows ?? u.justifyResultRows,
@@ -350,8 +371,8 @@ function createUIStore() {
         resultsAutoFit: DEFAULT.resultsAutoFit,
         cacheEnabled: DEFAULT.cacheEnabled,
         dedupeResults: DEFAULT.dedupeResults,
-        apiServicesHostOverrideEnabled: DEFAULT.apiServicesHostOverrideEnabled,
-        apiServicesHost: DEFAULT.apiServicesHost,
+        apiServices: DEFAULT.apiServices,
+        activeApiService: DEFAULT.activeApiService,
         dataserverHostOverrideEnabled: DEFAULT.dataserverHostOverrideEnabled,
         dataserverHost: DEFAULT.dataserverHost,
         justifyResultRows: DEFAULT.justifyResultRows,
@@ -533,12 +554,8 @@ function createUIStore() {
           : u.videoBadgeOrientation;
         const safeTupleIndicatorMode = normalizeTupleIndicatorMode(patch.tupleIndicatorMode, u.tupleIndicatorMode);
         const safeResultsetBadgeLabelMode = normalizeResultsetBadgeLabelMode(patch.resultsetBadgeLabelMode, u.resultsetBadgeLabelMode);
-        const safeApiServicesHostOverrideEnabled = patch.apiServicesHostOverrideEnabled == null
-          ? u.apiServicesHostOverrideEnabled
-          : !!patch.apiServicesHostOverrideEnabled;
-        const safeApiServicesHost = patch.apiServicesHost == null
-          ? u.apiServicesHost
-          : normalizeDataserverHost(patch.apiServicesHost, u.apiServicesHost);
+        const safeApiServices = patch.apiServices == null ? u.apiServices : normalizeApiServices(patch.apiServices);
+        const safeActiveApiService = patch.activeApiService == null ? u.activeApiService : normalizeServiceName(patch.activeApiService);
         const safeTimeBadgeTimezoneOverride = normalizeTimeBadgeTimezoneOverride(patch.timeBadgeTimezoneOverride, u.timeBadgeTimezoneOverride);
         const safeDataserverHostOverrideEnabled = patch.dataserverHostOverrideEnabled == null
           ? u.dataserverHostOverrideEnabled
@@ -597,8 +614,8 @@ function createUIStore() {
           resultsAutoFit: true,
           cacheEnabled: patch.cacheEnabled ?? u.cacheEnabled,
           dedupeResults: patch.dedupeResults ?? u.dedupeResults,
-          apiServicesHostOverrideEnabled: safeApiServicesHostOverrideEnabled,
-          apiServicesHost: safeApiServicesHost,
+          apiServices: safeApiServices,
+          activeApiService: safeActiveApiService,
           dataserverHostOverrideEnabled: safeDataserverHostOverrideEnabled,
           dataserverHost: safeDataserverHost,
           justifyResultRows: patch.justifyResultRows ?? u.justifyResultRows,
@@ -646,8 +663,8 @@ function createUIStore() {
           resultsAutoFit: nextState.resultsAutoFit,
           cacheEnabled: nextState.cacheEnabled,
           dedupeResults: nextState.dedupeResults,
-          apiServicesHostOverrideEnabled: nextState.apiServicesHostOverrideEnabled,
-          apiServicesHost: nextState.apiServicesHost,
+          apiServices: nextState.apiServices,
+          activeApiService: nextState.activeApiService,
           dataserverHostOverrideEnabled: nextState.dataserverHostOverrideEnabled,
           dataserverHost: nextState.dataserverHost,
           justifyResultRows: nextState.justifyResultRows,

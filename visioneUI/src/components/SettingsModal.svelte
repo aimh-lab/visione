@@ -6,6 +6,7 @@
   import { DRES_CHALLENGE_TYPES } from "../config/dresConfig.js";
   import { MIN_QUERY_RESULT_K, MAX_QUERY_RESULT_K, MIN_TEMPORAL_WINDOW_SECONDS, MAX_TEMPORAL_WINDOW_SECONDS, MIN_TEMPORAL_CANDIDATE_K, MAX_TEMPORAL_CANDIDATE_K } from "../config/searchLimits.js";
   import { VISIONE_SERVICES_URL, VISIONE_BASE_URL } from "$lib/urlConfig.js";
+  import { DEFAULT_API_SERVICE_NAME, normalizeApiServices, normalizeServiceName, validateApiServices } from "$lib/apiServices.js";
   import { warnFallback } from "$lib/fallbackWarn.js";
   import { normalizeAvailableModelEntry, supportsTextModel, supportsImageModel, parseModelList, formatModelList } from "$lib/modelDiscovery.js";
 
@@ -19,8 +20,11 @@
   export let justifyResultRows = D.justifyResultRows;
   export let cacheEnabled = D.cacheEnabled;
   export let dedupeResults = D.dedupeResults;
-  export let apiServicesHostOverrideEnabled = D.apiServicesHostOverrideEnabled;
-  export let apiServicesHost = D.apiServicesHost;
+  export let apiServices = D.apiServices;
+  /** Saved choice of the active service ('' = built-in). */
+  export let activeApiService = D.activeApiService;
+  /** Name of the service the page was loaded with. */
+  export let loadedApiService = DEFAULT_API_SERVICE_NAME;
   export let dataserverHostOverrideEnabled = D.dataserverHostOverrideEnabled;
   export let dataserverHost = D.dataserverHost;
   export let virtualizationEnabled = D.virtualizationEnabled;
@@ -39,6 +43,9 @@
   export let logUserFolder = 'unknown-user';
   export let isExportingLogs = false;
   export let isDeletingLogs = false;
+  export let logStorageLabel = '';
+  export let logFolderName = '';
+  export let logFolderSupported = true;
   export let aiServicesToken = D.aiServicesToken;
   export let autoTranslateQueries = D.autoTranslateQueries;
   export let showAutoTranslateToggle = D.showAutoTranslateToggle;
@@ -105,8 +112,9 @@
       resultsAutoFit,
       cacheEnabled,
       dedupeResults,
-      apiServicesHostOverrideEnabled,
-      apiServicesHost,
+      // Rows being edited; `orig` is the saved name, to follow a renamed active service.
+      apiServiceRows: (apiServices || []).map((svc) => ({ name: svc.name, url: svc.url, orig: svc.name })),
+      activeApiServiceAtOpen: activeApiService,
       dataserverHostOverrideEnabled,
       dataserverHost,
       justifyResultRows,
@@ -211,8 +219,8 @@
     });
   }
 
-  function exportLogs() {
-    dispatch('exportLogs');
+  function exportLogs(changeFolder = false) {
+    dispatch('exportLogs', { changeFolder });
   }
 
   function deleteLogs() {
@@ -304,8 +312,8 @@
       resultsAutoFit: true,
       cacheEnabled: !!local.cacheEnabled,
       dedupeResults: !!local.dedupeResults,
-      apiServicesHostOverrideEnabled: !!local.apiServicesHostOverrideEnabled,
-      apiServicesHost: String(local.apiServicesHost ?? '').trim(),
+      // Services only once every row is valid; until then the saved ones stay.
+      ...(validateApiServices(local.apiServiceRows || []).some(Boolean) ? {} : servicesPatch(local.apiServiceRows)),
       dataserverHostOverrideEnabled: !!local.dataserverHostOverrideEnabled,
       dataserverHost: String(local.dataserverHost ?? '').trim(),
       justifyResultRows: !!local.justifyResultRows,
@@ -339,6 +347,28 @@
     pendingSettings = newSettings;
     if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
     saveDebounceTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+  }
+
+  $: serviceRowErrors = validateApiServices(local.apiServiceRows || []);
+
+  function servicesPatch(rows = []) {
+    const active = normalizeServiceName(local.activeApiServiceAtOpen);
+    const activeRow = active ? rows.find((row) => row.orig === active) : null;
+    return {
+      apiServices: normalizeApiServices(rows),
+      // A renamed active service stays active; a removed one falls back to the built-in.
+      activeApiService: activeRow ? normalizeServiceName(activeRow.name) : ''
+    };
+  }
+
+  function addServiceRow() {
+    local.apiServiceRows = [...(local.apiServiceRows || []), { name: '', url: '', orig: '' }];
+    hasLocalEdits = true;
+  }
+
+  function removeServiceRow(index) {
+    local.apiServiceRows = (local.apiServiceRows || []).filter((_, i) => i !== index);
+    save();
   }
 
   function adjustNumber(field, delta, min, max) {
@@ -887,29 +917,53 @@
             <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider pt-2">Advanced network</h4>
 
             <div>
-              <div class="mb-2 flex items-center justify-between">
-                <label for="settings-api-services-host-override-enabled" class="ui-settings-label text-sm font-medium text-gray-700">Enable API services override</label>
-                <input
-                  id="settings-api-services-host-override-enabled"
-                  type="checkbox"
-                  class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                  bind:checked={local.apiServicesHostOverrideEnabled}
-                  on:change={() => save()}
-                />
+              <div class="mb-1 flex items-center justify-between">
+                <span class="ui-settings-label text-sm font-medium text-gray-700">Collections</span>
+                <button
+                  type="button"
+                  class="ui-settings-input px-2 py-0.5 text-xs border border-gray-300 rounded-md hover:border-blue-400 bg-white text-gray-700"
+                  on:click={addServiceRow}
+                >+ Add</button>
               </div>
-              <label for="settings-api-services-host" class="ui-settings-label block text-sm font-medium mb-1">API services host override</label>
-              <input
-                id="settings-api-services-host"
-                type="text"
-                placeholder={VISIONE_SERVICES_URL}
-                class="ui-settings-input w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white text-gray-900"
-                bind:value={local.apiServicesHost}
-                disabled={!local.apiServicesHostOverrideEnabled}
-                on:input={() => save()}
-              />
-              <p class="ui-settings-hint mt-1 text-[11px] text-gray-500">
-                Used for core/search endpoints. Leave empty to use runtime profile or app default.
+              <p class="ui-settings-hint mb-2 text-[11px] text-gray-500">
+                One core/search API service per collection (dataset), chosen from the toolbar. <b>{DEFAULT_API_SERVICE_NAME}</b> is the built-in
+                service ({VISIONE_SERVICES_URL}). In use: <b>{loadedApiService}</b>; changes to it apply after switching or reloading.
               </p>
+              {#each local.apiServiceRows as row, i}
+                <div class="flex items-center gap-1.5 mb-1">
+                  <input
+                    type="text"
+                    placeholder="name"
+                    aria-label="Collection name"
+                    class="ui-settings-input w-28 shrink-0 px-2 py-1 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
+                    bind:value={row.name}
+                    on:input={() => save()}
+                  />
+                  <input
+                    type="text"
+                    placeholder="https://host:port"
+                    aria-label="Collection API service URL"
+                    class="ui-settings-input min-w-0 flex-1 px-2 py-1 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
+                    bind:value={row.url}
+                    on:input={() => save()}
+                  />
+                  <button
+                    type="button"
+                    class="shrink-0 p-1 text-gray-500 hover:text-red-600"
+                    title="Remove collection"
+                    aria-label="Remove collection"
+                    on:click={() => removeServiceRow(i)}
+                  >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+                {#if serviceRowErrors[i]}
+                  <p class="mb-1 text-[11px] text-red-600">{serviceRowErrors[i]}</p>
+                {/if}
+              {/each}
+              {#if serviceRowErrors.some(Boolean)}
+                <p class="text-[11px] text-red-600">Collections are not saved until every row is fixed.</p>
+              {/if}
             </div>
 
             <div>
@@ -1179,26 +1233,41 @@
               </button>
             </div>
 
-            <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider pt-2">Local DRES logs</h4>
+            <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider pt-2">Interaction logs</h4>
             <p class="ui-settings-hint text-xs">
-              Stored in this browser for user folder <span class="font-mono">{String(logUserFolder || 'unknown-user')}</span>.
-              Current entries: <span class="font-semibold">{Number(logCount) || 0}</span>.
+              Logs are buffered in this browser and saved to disk at every reset (click on the VISIONE logo), under the folder
+              <span class="font-mono">{String(logUserFolder || 'unknown-user')}</span>.
+              {#if logFolderSupported}
+                Save folder: <span class="font-mono">{logFolderName || 'not chosen yet'}</span>.
+              {:else}
+                This browser cannot write to a folder: use "Export logs" to download them as one file.
+              {/if}
+              Still in the browser: <span class="font-semibold">{Number(logCount) || 0}</span> records{logStorageLabel ? ` (browser storage used: ${logStorageLabel})` : ''}.
             </p>
 
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <button
                 class="px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 border border-emerald-700 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                on:click={exportLogs}
-                disabled={!local.dresEnabled || isExportingLogs || isDeletingLogs}
+                on:click={() => exportLogs(false)}
+                disabled={isExportingLogs || isDeletingLogs}
               >
-                {isExportingLogs ? 'Exporting...' : 'Export logs'}
+                {isExportingLogs ? 'Saving...' : (logFolderSupported ? 'Save logs now' : 'Export logs')}
               </button>
+              {#if logFolderSupported}
+                <button
+                  class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  on:click={() => exportLogs(true)}
+                  disabled={isExportingLogs || isDeletingLogs}
+                >
+                  Change folder
+                </button>
+              {/if}
               <button
                 class="px-3 py-1.5 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 on:click={deleteLogs}
-                disabled={!local.dresEnabled || isDeletingLogs || isExportingLogs || Number(logCount) <= 0}
+                disabled={isDeletingLogs || isExportingLogs || Number(logCount) <= 0}
               >
-                {isDeletingLogs ? 'Deleting...' : 'Delete local logs'}
+                {isDeletingLogs ? 'Deleting...' : 'Delete logs in browser'}
               </button>
             </div>
           </div>

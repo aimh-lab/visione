@@ -1,5 +1,9 @@
 <script>
   import { createEventDispatcher, onDestroy } from "svelte";
+  import { eventLogger, logEvent } from "../services/logging/eventLogger.js";
+  import { createViewportTracker, visibleImgIds } from "../services/logging/viewportTracker.js";
+  import { displayFieldsOf } from "../services/logging/displayLog.js";
+  import { createHoverTracker } from "../services/logging/hoverTracker.js";
   import SubmitBadge from "./SubmitBadge.svelte";
   import { visioneAPI } from "../services/api.js";
   import { uiStore } from "../stores/uiStore.js";
@@ -14,6 +18,8 @@
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
 
   export let items = [];
+  // Interaction logging: which grid this is ('results' | 'summary'; '' = not logged).
+  export let logView = '';
   export let selectedId = null;
   export let selectedIndex = null;
   export let showVideoSummary = false;
@@ -196,7 +202,14 @@
     return `${member}/${tupleSize}`;
   }
 
+  // The backend rank of the result: for a temporal query the rank of its
+  // tuple, so all the members of the first tuple show "# 1". With dedupe a
+  // keyframe in several tuples is shown once, with its best (first) rank.
+  // Grids without a rank (video summary) show the position in the list.
   function getRankBadgeLabel(item, rowIndex, colIndex) {
+    const rank = item?.tupleRank;
+    if (rank !== null && rank !== undefined && Number.isInteger(Number(rank)) && Number(rank) >= 0) return `# ${Number(rank) + 1}`;
+
     const idx = Number(getIndex(item));
     if (Number.isFinite(idx) && idx >= 0) return `# ${idx + 1}`;
 
@@ -1196,6 +1209,8 @@
 
   function handleScroll() {
     if (!containerEl) return;
+    viewportTracker.touch({ scrolled: true, byUser: isUserScrolling() });
+    hoverTracker.end(); // the keyframe under the pointer is about to change
     if (scrollRaf) return;
 
     scrollRaf = requestAnimationFrame(() => {
@@ -1204,6 +1219,122 @@
       recomputeVirtualWindow();
       enqueueTimecodeForVisibleRows();
     });
+  }
+
+  // ---- Interaction logging (docs/logging/LOGGING.md) ----
+  // Keyframes are identified by item/frame_id/frame_t (eventLogger.ref); their
+  // position is the one written in the display file of this grid, whose
+  // displayId the events carry. Results also carry the backend rank.
+  let itemByImgId = new Map();
+  $: {
+    itemByImgId = new Map();
+    for (const row of Array.isArray(items) ? items : []) {
+      for (const item of Array.isArray(row) ? row : []) {
+        const id = String(getId(item) || '');
+        if (id && !itemByImgId.has(id)) itemByImgId.set(id, item);
+      }
+    }
+  }
+
+  // Fields identifying a keyframe of this grid in a log event: for the result
+  // grid the page's description (queryId, displayId, item, frame_id, frame_t,
+  // rank, position); for the summary its item/frame_id/frame_t and position.
+  function describeLoggedItem(item) {
+    const entry = item && typeof item === 'object' ? item : String(item || '');
+    if (logView !== 'summary') return eventLogger.describe(entry);
+    const id = String((typeof entry === 'object' ? getId(entry) : entry) || '');
+    const display = displayFieldsOf(id, 'summary');
+    return { displayId: display.displayId, ...(eventLogger.ref(entry) || {}), position: display.position };
+  }
+
+  // What is on screen, as a range of display positions: system.viewport for
+  // the first view of a display and for changes VISIONE makes by itself
+  // (scrolling to a keyframe, back to the top, a resize), a scroll event for
+  // the user's own scrolling (docs/logging/LOGGING.md).
+  const viewportTracker = createViewportTracker({
+    measure: () => {
+      if (!logView || !containerEl) return null;
+      const display = eventLogger.getCurrentDisplay(logView);
+      if (!display) return null;
+      return {
+        displayId: display.displayId,
+        displayTimestamp: display.timestamp,
+        positions: visibleImgIds(containerEl).map((id) => display.positions.get(id))
+      };
+    },
+    emit: ({ kind, cause, displayId, first, last, value, timestamp }) => {
+      const fields = { displayId, view: logView, first, last };
+      if (kind === 'viewport') {
+        eventLogger.logSystem('system.viewport', value, { ...fields, cause }, timestamp);
+      } else if (logView === 'summary') {
+        logEvent('browsing.intra_video.summary_inspection.scroll', value, fields, timestamp);
+      } else {
+        logEvent('browsing.inter_video.inspection.scroll', value, { queryId: eventLogger.getCurrentQueryId(), ...fields }, timestamp);
+      }
+    }
+  });
+  // New rows, a resized grid or different card sizes change what is on screen.
+  $: if (logView && containerEl && (items, viewportHeight, containerWidth, imageSize, true)) viewportTracker.touch();
+  onDestroy(() => viewportTracker.reset());
+
+  // A scroll is the user's when a gesture that scrolls (wheel, touch, a press
+  // on the scrollbar, a scroll or navigation key) happened just before it, or
+  // the pointer is still held down; any other scroll is made by VISIONE.
+  const USER_GESTURE_MS = 1000;
+  const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
+  let lastGestureAt = 0;
+  let pointerHeld = false;
+  function noteGesture() {
+    if (!logView) return;
+    lastGestureAt = Date.now();
+    viewportTracker.gesture();
+  }
+  function isUserScrolling() {
+    return pointerHeld || Date.now() - lastGestureAt <= USER_GESTURE_MS;
+  }
+  function isTextField(target) {
+    const el = target instanceof Element ? target : null;
+    return !!el && (el.closest('input, textarea, select, [contenteditable="true"]') != null);
+  }
+  function handleGestureKey(e) {
+    if (SCROLL_KEYS.has(e.key) && !isTextField(e.target)) noteGesture();
+  }
+  function handleGesturePointerDown() {
+    pointerHeld = true;
+    noteGesture();
+  }
+  function handleGesturePointerUp() {
+    if (!pointerHeld) return;
+    pointerHeld = false;
+    lastGestureAt = Date.now();
+  }
+
+  const hoverTracker = createHoverTracker({
+    emit: ({ data, timestamp, durationMs }) => {
+      const leaf = logView === 'summary'
+        ? 'browsing.intra_video.summary_inspection.hover'
+        : 'browsing.inter_video.inspection.hover';
+      logEvent(leaf, data.frame_id, { ...data, durationMs }, timestamp);
+    }
+  });
+  const handleCardEnter = (item) => { if (logView) hoverTracker.enter(String(getId(item) || ''), describeLoggedItem(item)); };
+  const handleCardLeave = (item) => { if (logView) hoverTracker.leave(String(getId(item) || '')); };
+  onDestroy(() => hoverTracker.flush());
+
+  // Shot preview (right click): one event when it closes, with how long it stayed open.
+  let previewLogged = null;
+  $: {
+    const openImgId = preview?.imgId ? String(preview.imgId) : '';
+    if (previewLogged && previewLogged.imgId !== openImgId) {
+      logEvent('browsing.intra_video.video_player.shot_preview', previewLogged.imgId, {
+        ...previewLogged.fields,
+        durationMs: Date.now() - previewLogged.startedAt
+      }, previewLogged.startedAt);
+      previewLogged = null;
+    }
+    if (logView && openImgId && !previewLogged) {
+      previewLogged = { imgId: openImgId, fields: describeLoggedItem(itemByImgId.get(openImgId) || openImgId), startedAt: Date.now() };
+    }
   }
 
   function observeCardForPreload(node, item) {
@@ -1272,8 +1403,18 @@
   });
 </script>
 
+<svelte:window on:keydown|capture={handleGestureKey} on:pointerup={handleGesturePointerUp} on:pointercancel={handleGesturePointerUp} />
+
 <div class="relative h-full" style={imageSizeStyle}>
-<div bind:this={containerEl} class="h-full overflow-y-auto overflow-x-hidden custom-scrollbar" on:scroll={handleScroll}>
+<div
+  bind:this={containerEl}
+  class="h-full overflow-y-auto overflow-x-hidden custom-scrollbar"
+  on:scroll={handleScroll}
+  on:wheel|passive={noteGesture}
+  on:touchstart|passive={noteGesture}
+  on:touchmove|passive={noteGesture}
+  on:pointerdown={handleGesturePointerDown}
+>
   {#if topSpacer > 0}
     <div style={`height: ${topSpacer}px;`} aria-hidden="true"></div>
   {/if}
@@ -1467,6 +1608,8 @@
               role="button"
               tabindex="0"
               on:click={() => handleOpen(item)}
+              on:mouseenter={() => handleCardEnter(item)}
+              on:mouseleave={() => handleCardLeave(item)}
               on:keydown={(e) => e.key === 'Enter' && handleOpen(item)}
               on:contextmenu={(e) => !isSelectionMode && hasCollectionVideos && handleContextPreview(e, item)}
               on:dragstart={(e) => handleFrameDragStart(e, item)}
@@ -1674,7 +1817,7 @@
 {#if showFab}
   <button
     class="fab-scroll-top"
-    on:click={() => containerEl?.scrollTo({ top: 0, behavior: 'smooth' })}
+    on:click={() => { noteGesture(); containerEl?.scrollTo({ top: 0, behavior: 'smooth' }); }}
     title="Scroll to top"
     aria-label="Scroll to top"
   >

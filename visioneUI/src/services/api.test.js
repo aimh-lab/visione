@@ -69,14 +69,14 @@ describe('filter-only search ordering', () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
     api.videoTimeReferenceFields = { item_time: 'start_time_seconds' };
-    const payload = api.buildSearchPayloadForLogging(videoIdOnly);
+    const payload = api.buildSearchRequest(videoIdOnly);
     expect(payload.reorder_by).toEqual({ columns: ['start_time_seconds'] });
   });
 
   it('falls back to epoch when no item_time field is declared (LSC)', async () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
-    const payload = api.buildSearchPayloadForLogging(videoIdOnly);
+    const payload = api.buildSearchRequest(videoIdOnly);
     expect(payload.reorder_by).toEqual({ columns: ['epoch'] });
   });
 });
@@ -86,7 +86,7 @@ describe('shot id filter', () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
     for (const value of ['id:13160_42', 'shot_id:13160_42', 'id:~13160_42']) {
-      const payload = api.buildSearchPayloadForLogging([{ value, enabled: true }]);
+      const payload = api.buildSearchRequest([{ value, enabled: true }]);
       expect(payload.query.filters.arguments).toEqual([
         { comparator: 'eq', attribute: 'id', value: '13160_42' }
       ]);
@@ -98,7 +98,7 @@ describe('multi-model steps', () => {
   it('fuses one subquery per selected text model with RRF', async () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
-    const payload = api.buildSearchPayloadForLogging([{
+    const payload = api.buildSearchRequest([{
       value: 'A person surfing in the ocean at sunset',
       enabled: true,
       textModel: 'openclip_clip_vit_h_14_image,omni_embed_nemotron_3B_video_audio'
@@ -113,7 +113,7 @@ describe('multi-model steps', () => {
   it('fuses one subquery per selected image model for similarity steps', async () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
-    const payload = api.buildSearchPayloadForLogging([{
+    const payload = api.buildSearchRequest([{
       value: '', enabled: true, similarityImgId: 'abc', imageModel: 'm1,m2'
     }]);
     expect(payload.query.aggregation_type).toBe('rrf');
@@ -123,7 +123,7 @@ describe('multi-model steps', () => {
   it('keeps a plain subquery for a single model', async () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
-    const payload = api.buildSearchPayloadForLogging([{ value: 'a dog', enabled: true, textModel: 'm1' }]);
+    const payload = api.buildSearchRequest([{ value: 'a dog', enabled: true, textModel: 'm1' }]);
     expect(payload.query).toMatchObject({ item: 'a dog', model: 'm1' });
   });
 });
@@ -133,7 +133,7 @@ describe('temporal candidate k', () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
     const steps = [{ value: 'a dog', enabled: true, textModel: 'm1' }, { value: 'a cat', enabled: true, textModel: 'm1' }];
-    const payload = api.buildSearchPayloadForLogging(steps, null, 60, 500, 20000);
+    const payload = api.buildSearchRequest(steps, null, 60, 500, 20000);
     expect(payload.query.aggregation_type).toBe('temporal');
     expect(payload.query.k).toBe(500);
     expect(payload.query.item.map((n) => n.k)).toEqual([20000, 20000]);
@@ -147,7 +147,7 @@ describe('model fusion k', () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
     api.modelFusionK = 10000;
-    const payload = api.buildSearchPayloadForLogging([step], null, undefined, 500);
+    const payload = api.buildSearchRequest([step], null, undefined, 500);
     expect(payload.query.k).toBe(500);
     expect(payload.query.item.map((n) => n.k)).toEqual([10000, 10000]);
   });
@@ -155,7 +155,7 @@ describe('model fusion k', () => {
   it('keeps the step k when the collection sets none', async () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
-    const payload = api.buildSearchPayloadForLogging([step], null, undefined, 500);
+    const payload = api.buildSearchRequest([step], null, undefined, 500);
     expect(payload.query.item.map((n) => n.k)).toEqual([500, 500]);
   });
 
@@ -163,7 +163,7 @@ describe('model fusion k', () => {
     const { VisioneAPI } = await import('./api.js');
     const api = new VisioneAPI();
     api.modelFusionK = 10000;
-    const payload = api.buildSearchPayloadForLogging([{ value: 'a dog', enabled: true, textModel: 'm1' }], null, undefined, 500);
+    const payload = api.buildSearchRequest([{ value: 'a dog', enabled: true, textModel: 'm1' }], null, undefined, 500);
     expect(payload.query.k).toBe(500);
   });
 });

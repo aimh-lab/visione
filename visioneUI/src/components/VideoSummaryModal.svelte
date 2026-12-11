@@ -2,6 +2,8 @@
   import { onDestroy, tick } from "svelte";
   import { focusTrap } from "../utils/ui";
   import ResultsGrid from "./ResultsGrid.svelte";
+  import { eventLogger, logEvent } from "../services/logging/eventLogger.js";
+  import { recordDisplay, clearDisplay, displayFieldsOf } from "../services/logging/displayLog.js";
   import ImageModal from "./ImageModal.svelte";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
   const ResultsGridAny = ResultsGrid as any;
@@ -71,6 +73,32 @@
   });
   $: isCurrentContextPinned = (pinnedSummaries || []).some((item) => summaryKey(item) === currentContextKey);
   $: framesAsRows = frames ? [frames] : [];
+
+  // ---- Interaction logging (docs/logging/LOGGING.md) ----
+  // The summary grid has its own display file; summary events carry its
+  // displayId and the 1-based position of the keyframe in it.
+  // scope as in the other summary events: video | hour | day.
+  $: summaryLogContext = {
+    ...eventLogger.sequenceRef(videoId),
+    scope: safeContextScope === "day" ? "day" : (hasVideos ? "video" : "hour")
+  };
+  $: if (isOpen && !loading && hasFrames) {
+    recordDisplay({
+      view: "summary",
+      rows: framesAsRows,
+      contextKey: `${videoId || ""}/${safeContextScope}`,
+      header: summaryLogContext,
+      causeOf: (previous: object | null) => (previous ? "layout" : "summary")
+    });
+  }
+  $: if (!isOpen) clearDisplay("summary");
+  onDestroy(() => clearDisplay("summary"));
+
+  function summaryFrameFields(frame: Frame | null | undefined) {
+    const id = String(frame?.imgId || "");
+    const display = displayFieldsOf(id, "summary");
+    return { displayId: display.displayId, ...(eventLogger.ref(frame || id) || {}), position: display.position };
+  }
   $: hasFrames = (frames?.length ?? 0) > 0;
   $: summaryImageModalTotal = Array.isArray(frames) ? frames.length : 0;
   $: safeContextScope = contextScope === "day" ? "day" : "hour";
@@ -115,6 +143,7 @@
     summarySelectedFrame = frame;
     localSelectedFrameId = String(frame?.imgId || '') || null;
     summaryImageModalOpen = true;
+    logEvent('browsing.intra_video.summary_inspection.open_frame', String(frame?.imgId || ''), summaryFrameFields(frame));
   }
 
   function requestScope(scope: "hour" | "day") {
@@ -152,6 +181,14 @@
     const nextIndex = Math.max(0, Math.min(frames.length - 1, baseIndex + offset));
     const nextFrame = frames[nextIndex];
     if (!nextFrame) return;
+    if (nextIndex !== currentIndex) {
+      logEvent('browsing.intra_video.summary_inspection.navigate_frame', String(nextFrame?.imgId || ''), {
+        ...summaryFrameFields(nextFrame),
+        // frame_id of the keyframe shown before.
+        from: String(summarySelectedFrame?.imgId || ''),
+        direction: offset < 0 ? 'previous' : 'next'
+      });
+    }
     summarySelectedFrame = nextFrame;
     localSelectedFrameId = String(nextFrame?.imgId || '') || null;
   }
@@ -507,6 +544,7 @@
           <div class="h-full min-h-0 p-2 overflow-hidden">
             <svelte:component
               this={ResultsGridAny}
+              logView="summary"
               items={framesAsRows}
               selectedId={(localSelectedFrameId || selectedFrameId) as any}
               layout="rows"
