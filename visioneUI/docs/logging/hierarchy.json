@@ -1126,7 +1126,7 @@
                 {
                   "key": "seek",
                   "label": "Seek",
-                  "description": "The playback position jumps (attribute: via = timeline | keyframe strip | wheel | key | start = back to the point the player opened at).",
+                  "description": "The playback position jumps (attribute: via = timeline | keyframe strip | wheel | key | start = back to the point the player opened at | drag = the timeline knob dragged, one event per drag).",
                   "ui": "VideoPlayerModal seekTimeline / seekKeyframe / seekWheel / handleTimelineKeydown",
                   "equivalent": "PraK, Exquisitor: Skip",
                   "value": "item.",
@@ -1638,7 +1638,7 @@
     },
     "via": {
       "type": "string",
-      "description": "Control used: timeline | keyframe | wheel | key | button | start."
+      "description": "Control used: timeline | keyframe | wheel | key | button | start | drag."
     },
     "t": {
       "type": "number",

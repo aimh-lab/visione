@@ -389,7 +389,7 @@
       videoDuration = videoEl.duration;
       applyPendingSeek();
     }
-    currentTime = videoEl.currentTime || 0;
+    if (!isScrubbing) currentTime = videoEl.currentTime || 0;
     isVideoPaused = videoEl.paused;
   }
 
@@ -642,7 +642,88 @@
     hoveredKeyframe = nearestKeyframe(hoveredTime);
   }
 
+  // Dragging along the timeline (the knob or anywhere on the bar) scrubs the
+  // video: it pauses while dragging, follows the pointer, snaps to the start
+  // point, and resumes on release if it was playing. One seek is logged per drag.
+  const SCRUB_THRESHOLD_PX = 3;
+  let scrubPointerId: number | null = null;
+  let scrubStartX = 0;
+  let isScrubbing = false;
+  let scrubFromTime = 0;
+  let scrubTarget: number | null = null;
+  let scrubWasPlaying = false;
+  let scrubFrame = 0;
+  // The click that ends a drag must not seek again (timeline, keyframe or flag).
+  let suppressDragClick = false;
+
+  function consumeDragClick() {
+    if (!suppressDragClick) return false;
+    suppressDragClick = false;
+    return true;
+  }
+
+  function handleTimelinePointerDown(e: PointerEvent) {
+    if (e.button !== 0 || !timelineContainer || !videoEl || !getEffectiveDuration()) return;
+    scrubPointerId = e.pointerId;
+    scrubStartX = e.clientX;
+    isScrubbing = false;
+  }
+
+  function handleTimelinePointerMove(e: PointerEvent) {
+    if (scrubPointerId !== e.pointerId || !timelineContainer || !videoEl) return;
+    const duration = getEffectiveDuration();
+    if (!duration) return;
+    if (!isScrubbing) {
+      if (Math.abs(e.clientX - scrubStartX) < SCRUB_THRESHOLD_PX) return;
+      isScrubbing = true;
+      scrubFromTime = videoEl.currentTime || 0;
+      scrubWasPlaying = !videoEl.paused;
+      if (scrubWasPlaying) videoEl.pause();
+      // Captured only once it is a drag, so plain clicks on keyframes still reach them.
+      timelineContainer.setPointerCapture?.(e.pointerId);
+    }
+    const rect = timelineContainer.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const onStart = isOnStartPoint(x, rect.width, duration);
+    const time = onStart ? (startPoint as number) : Math.max(0, Math.min(1, x / rect.width)) * duration;
+    scrubTarget = time;
+    currentTime = time;
+    hoverOnStartPoint = onStart;
+    hoveredTime = time;
+    hoveredKeyframe = nearestKeyframe(time);
+    if (!scrubFrame) {
+      scrubFrame = requestAnimationFrame(() => {
+        scrubFrame = 0;
+        if (videoEl && scrubTarget != null) videoEl.currentTime = scrubTarget;
+      });
+    }
+  }
+
+  function handleTimelinePointerUp(e: PointerEvent) {
+    if (scrubPointerId !== e.pointerId) return;
+    scrubPointerId = null;
+    if (!isScrubbing) return; // a plain click: handled by on:click
+    isScrubbing = false;
+    suppressDragClick = true;
+    setTimeout(() => { suppressDragClick = false; }, 0);
+    timelineContainer?.releasePointerCapture?.(e.pointerId);
+    if (scrubFrame) {
+      cancelAnimationFrame(scrubFrame);
+      scrubFrame = 0;
+    }
+    const target = scrubTarget ?? scrubFromTime;
+    scrubTarget = null;
+    seekVideoTo(target, false);
+    if (scrubWasPlaying) videoEl?.play().catch(() => {});
+    dispatch('playerAction', { action: 'seekDrag', currentTime: scrubFromTime, targetTime: target });
+    // Keep the preview only while the pointer is still over the timeline.
+    const rect = timelineContainer?.getBoundingClientRect();
+    const inside = rect && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top - 24 && e.clientY <= rect.bottom + 8;
+    if (!inside) handleTimelineLeave();
+  }
+
   function handleTimelineLeave() {
+    if (isScrubbing) return;
     hoverOnStartPoint = false;
     if (!isScrolling) {
       hoveredTime = null;
@@ -651,6 +732,7 @@
   }
 
   function handleTimelineClick(e: MouseEvent) {
+    if (consumeDragClick()) return;
     if (!timelineContainer || !videoEl) return;
     
     const rect = timelineContainer.getBoundingClientRect();
@@ -1191,7 +1273,11 @@
         <div class="space-y-2">
           <div 
             bind:this={timelineContainer}
-            class="ui-video-player-timeline relative h-2 bg-slate-800 ring-1 ring-slate-600/70 rounded-full cursor-pointer group hover:h-2.5 transition-all"
+            class="ui-video-player-timeline relative h-2 bg-slate-800 ring-1 ring-slate-600/70 rounded-full group hover:h-2.5 transition-all touch-none {isScrubbing ? 'cursor-grabbing' : 'cursor-pointer'}"
+            on:pointerdown={handleTimelinePointerDown}
+            on:pointermove={handleTimelinePointerMove}
+            on:pointerup={handleTimelinePointerUp}
+            on:pointercancel={handleTimelinePointerUp}
             on:mousemove={handleTimelineHover}
             on:mouseleave={handleTimelineLeave}
             on:click={handleTimelineClick}
@@ -1207,7 +1293,7 @@
             <!-- Progress -->
             {#if videoDuration > 0}
               <div 
-                class="absolute inset-y-0 left-0 bg-cyan-400 rounded-full pointer-events-none transition-all duration-200 shadow-[0_0_10px_rgba(34,211,238,0.35)]"
+                class="absolute inset-y-0 left-0 bg-cyan-400 rounded-full pointer-events-none shadow-[0_0_10px_rgba(34,211,238,0.35)] {isScrubbing ? '' : 'transition-all duration-200'}"
                 style="width: {(currentTime / videoDuration * 100)}%"
               ></div>
 
@@ -1287,19 +1373,11 @@
                       <span>Shift: ±1s</span>
                       <span class="text-gray-600">|</span>
                       <span>Ctrl: ±10s</span>
+                      <span class="text-gray-600">|</span>
+                      <span>Drag</span>
                     </div>
                   </div>
                 </div>
-              </div>
-            {/if}
-
-            <!-- Current time indicator -->
-            {#if videoDuration > 0}
-              <div 
-                class="absolute inset-y-0 w-1 bg-white rounded-full shadow-lg pointer-events-none transition-all group-hover:scale-y-125"
-                style="left: {(currentTime / videoDuration * 100)}%"
-              >
-                <div class="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white rounded-full shadow-lg border-2 border-blue-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
               </div>
             {/if}
 
@@ -1312,7 +1390,7 @@
                   style="left: {(frame.timestamp / videoDuration * 100)}%; background-color: {getRankColor(frame.imgId)}"
                   use:tooltip={{ text: `Jump to ${getRankLabel(frame.imgId)} at ${formatTime(frame.timestamp)}`, position: 'top' }}
                   aria-label="Jump to keyframe {getRankLabel(frame.imgId)} at {formatTime(frame.timestamp)}"
-                  on:click|stopPropagation={() => jumpToKeyframe(frame.timestamp, frame.imgId)}
+                  on:click|stopPropagation={() => { if (!consumeDragClick()) jumpToKeyframe(frame.timestamp, frame.imgId); }}
                 ></button>
               {:else}
                 <!-- Keyframe normale grigio -->
@@ -1330,13 +1408,26 @@
                 class="ui-video-player-start-marker absolute -top-5 -bottom-2 w-7 -translate-x-1/2 z-20 flex flex-col items-center cursor-pointer {hoverOnStartPoint ? 'is-hovered' : ''}"
                 style="left: {Math.min(100, startPoint / videoDuration * 100)}%"
                 aria-label="Back to start point at {formatTime(startPoint)}"
-                on:click|stopPropagation={returnToStart}
+                on:click|stopPropagation={(e) => { if (!consumeDragClick()) returnToStart(e); }}
               >
                 <svg class="w-4 h-3.5 shrink-0" viewBox="0 0 12 10" aria-hidden="true">
                   <path d="M0 0h12L6 10z" fill="currentColor"/>
                 </svg>
                 <span class="w-1 flex-1 rounded-full bg-current"></span>
               </button>
+            {/if}
+
+            <!-- Current position: drawn last so the keyframe markers never cover it.
+                 Always visible: a white knob with a dark halo stands out on any marker colour. -->
+            {#if videoDuration > 0}
+              <div
+                class="ui-video-player-playhead absolute -top-1.5 -bottom-1.5 w-0 z-30 pointer-events-none {isScrubbing ? '' : 'transition-all duration-200'}"
+                style="left: {Math.min(100, currentTime / videoDuration * 100)}%"
+              >
+                <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-white rounded-full"></div>
+                <!-- The knob takes the pointer (to grab it); the drag itself is handled by the timeline. -->
+                <div class="ui-video-player-playhead-knob absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-cyan-400 pointer-events-auto transition-transform {isScrubbing ? 'scale-125 cursor-grabbing' : 'cursor-grab group-hover:scale-110'}"></div>
+              </div>
             {/if}
           </div>
 
@@ -1455,6 +1546,14 @@
   .ui-video-player-start-marker:hover,
   .ui-video-player-start-marker.is-hovered {
     color: #f5d0fe;
+  }
+
+  .ui-video-player-playhead > div:first-child {
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+  }
+
+  .ui-video-player-playhead-knob {
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 10px rgba(34, 211, 238, 0.8);
   }
 
   .ui-video-player-start-preview {
