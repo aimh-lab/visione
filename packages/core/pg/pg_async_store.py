@@ -2228,6 +2228,8 @@ class AsyncPGVectorStore(VectorStore):
         select_field: str,
         select_value: Any,
         retrieve_fields: Sequence[str],
+        order_by: str | None = None,
+        desc: bool = False,
     ) -> list[dict[str, Any]]:
         """Return requested fields where ``select_field`` equals ``select_value``."""
 
@@ -2241,10 +2243,15 @@ class AsyncPGVectorStore(VectorStore):
         )
 
         selected_columns = ", ".join(f'"{field}"' for field in retrieve_fields)
+        order_clause = ""
+        if order_by is not None:
+            self._validate_columns([order_by])
+            direction = "DESC" if desc else "ASC"
+            order_clause = f' ORDER BY "{order_by}" {direction}'
 
         query = (
             f'SELECT {selected_columns} FROM "{self.schema_name}"."{self.table_name}" '
-            f"WHERE {safe_filter};"
+            f"WHERE {safe_filter}{order_clause};"
         )
 
         async with self.engine.connect() as conn:

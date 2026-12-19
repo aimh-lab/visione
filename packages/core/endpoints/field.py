@@ -16,6 +16,8 @@ def metadata_field(
     field: List[str] = Query(default=["epoch"]),
     select_field: str | None = None,
     select_value: str | None = None,
+    order_by: str | None = None,
+    desc: bool = False,
 ):
     """
     Two supported modes:
@@ -23,6 +25,9 @@ def metadata_field(
        Example: /field?id=20190101_121948_000.jpg&field=hour
      2) Overloaded behavior: return requested fields for all rows where select_field == select_value.
          Example: /field?select_field=hour_id&select_value=1208&field=content&field=epoch
+
+    Multi-row results use order_by or the loader's item_time column when available.
+    Set desc=true for descending order. Without a column, order is unspecified.
     """
     try:
         # Keep old behavior unchanged when ID is provided.
@@ -43,6 +48,9 @@ def metadata_field(
                 ),
             )
 
+        if order_by is None:
+            order_by = request.app.state.loader.get_video_time_reference_columns().get("item_time")
+
         rows = request.app.state.vector_store.get_by_field_value(
             select_field=select_field,
             select_value=_coerce_select_value(
@@ -51,6 +59,8 @@ def metadata_field(
                 field_name=select_field,
             ),
             retrieve_fields=field,
+            order_by=order_by,
+            desc=desc,
         )
         return _sanitize_for_json(rows)
     except HTTPException:

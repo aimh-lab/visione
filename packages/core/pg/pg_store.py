@@ -958,6 +958,8 @@ class PGVectorStore(VectorStore):
         select_field: str,
         select_value: Any,
         retrieve_fields: Sequence[str],
+        order_by: str | None = None,
+        desc: bool = False,
     ) -> list[dict[str, Any]]:
         """Return requested fields where ``select_field`` equals ``select_value``."""
         return await self._engine._run_as_async(
@@ -965,6 +967,8 @@ class PGVectorStore(VectorStore):
                 select_field=select_field,
                 select_value=select_value,
                 retrieve_fields=retrieve_fields,
+                order_by=order_by,
+                desc=desc,
             )
         )
 
@@ -974,6 +978,8 @@ class PGVectorStore(VectorStore):
         select_field: str,
         select_value: Any,
         retrieve_fields: Sequence[str],
+        order_by: str | None = None,
+        desc: bool = False,
     ) -> list[dict[str, Any]]:
         """Return requested fields where ``select_field`` equals ``select_value``."""
         return self._engine._run_as_sync(
@@ -981,6 +987,8 @@ class PGVectorStore(VectorStore):
                 select_field=select_field,
                 select_value=select_value,
                 retrieve_fields=retrieve_fields,
+                order_by=order_by,
+                desc=desc,
             )
         )
 
