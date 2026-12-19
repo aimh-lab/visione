@@ -3,6 +3,13 @@ defaults:
   - common
   - _self_
 
+database:
+  host: host1:16025
+  backup_host: host2:16025  # Set to null for a single server.
+  connect_timeout: 3  # Seconds per server.
+  primary_cooldown: 150  # Seconds before one new connection can retry the primary.
+  pool_recycle: 150  # Refresh older connections on checkout to retry the preferred host.
+
 host: localhost
 port: 8000
 default_k: 100

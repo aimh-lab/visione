@@ -1,5 +1,8 @@
 import asyncio
-import time
+import logging
+from time import monotonic
+
+import asyncpg
 import uvicorn
 import hydra
 from contextlib import asynccontextmanager
@@ -85,6 +88,73 @@ def build_combined_model_infos(
         )
     return combined_model_infos
 
+logger = logging.getLogger(__name__)
+
+
+def create_serving_engine(database: DictConfig) -> PGEngine:
+    """Share a primary circuit breaker across one serving pool."""
+    retry_at = None
+    probing = False
+
+    async def connect(host):
+        return await asyncpg.connect(
+            dsn=f"postgresql://{host}",
+            user=database.user,
+            password=database.password,
+            database=database.dbname,
+            timeout=database.connect_timeout,
+        )
+
+    async def connect_with_failover():
+        nonlocal retry_at, probing
+
+        # PGEngine runs creators on one event loop. Claim the probe before awaiting.
+        is_probe = retry_at is not None
+        if is_probe:
+            if probing or monotonic() < retry_at:
+                return await connect(database.backup_host)
+            probing = True
+
+        try:
+            connection = await connect(database.host)
+        except (
+            OSError,
+            asyncio.TimeoutError,
+            asyncpg.PostgresConnectionError,
+            asyncpg.CannotConnectNowError,
+            asyncpg.TooManyConnectionsError,
+            asyncpg.AdminShutdownError,
+            asyncpg.CrashShutdownError,
+        ) as exc:
+            if not database.backup_host:
+                raise
+            # Concurrent failures from the initial outage share one cooldown.
+            if is_probe or retry_at is None:
+                retry_at = monotonic() + database.primary_cooldown
+                logger.warning(
+                    "Connection to %s failed (%s), using %s for %s seconds",
+                    database.host, type(exc).__name__, database.backup_host,
+                    database.primary_cooldown,
+                )
+        else:
+            if is_probe:
+                retry_at = None
+                logger.info("Primary database %s available again", database.host)
+            return connection
+        finally:
+            if is_probe:
+                probing = False
+
+        return await connect(database.backup_host)
+
+    return PGEngine.from_connection_string(
+        "postgresql+asyncpg://",
+        async_creator=connect_with_failover,
+        pool_pre_ping=True,
+        pool_recycle=database.pool_recycle,
+    )
+
+
 # --- Lifecycle Manager ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -99,13 +169,8 @@ async def lifespan(app: FastAPI):
     table_name = loader.get_table_name()
 
     # 1. Initialize Shared DB Engine
-    connection_string = (
-        f"postgresql+asyncpg://{cfg.database.user}:{cfg.database.password}"
-        f"@{cfg.database.host}/{cfg.database.dbname}"
-    )
-    engine = PGEngine.from_connection_string(connection_string)
+    engine = create_serving_engine(cfg.database)
     app.state.engine = engine
-    print("Database connection established.")
 
     # 2. Initialize one multi-model Vector Store
     extraction_specs = resolve_extraction_specs(cfg.loader, cfg.embedding)
@@ -182,6 +247,7 @@ async def lifespan(app: FastAPI):
             *(embedder.aclose() for embedder in embedders.values()),
             return_exceptions=True,
         )
+        await engine.close()
         print("Shutting down...")
 
 # --- FastAPI App ---
