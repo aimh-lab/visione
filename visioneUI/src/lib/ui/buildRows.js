@@ -1,5 +1,5 @@
 // src/lib/ui/buildRows.js
-import { resolveGroupByConfig, isVideoLikeGroupBy, isVideoLikeGroupByMetadata } from '$lib/groupByConfig.js';
+import { resolveGroupByConfig, isVideoLikeGroupBy, isVideoLikeGroupByMetadata, supportsIdSortMode, compareAlphanumeric } from '$lib/groupByConfig.js';
 import { resolveEpochMs, toIntOrNull, buildHourGroupKey as resolveHourGroupKey } from '$lib/epochResolution.js';
 
 export function buildRows(items, {
@@ -35,6 +35,9 @@ export function buildRows(items, {
   // +page.svelte already use for this, instead of only covering the hour_id
   // metadata case here and missing kind: 'video'.
   const isVideoLikeGrouping = isVideoLikeGroupBy({ kind, metadata: metadataField });
+  // Gruppi limitati a resultsPerGroup frame (eccedenti scartati): i raggruppamenti
+  // per video e quelli per metadato con "limitPerGroup": true (es. MVK dive site/session).
+  const isCappedGrouping = isVideoLikeGrouping || groupBy?.limitPerGroup === true;
   const perRow = Math.max(1, Number(resultsPerGroup ?? resultsPerRow) || 5);
   const auto = !!resultsAutoFit;
 
@@ -59,7 +62,15 @@ export function buildRows(items, {
   const normalizedSortMode = String(sortMode || '').trim().toLowerCase();
   const isTimeSortMode = supportsEpochOrdering && (normalizedSortMode === 'time' || normalizedSortMode === 'time_asc' || normalizedSortMode === 'time_desc');
   const timeSortDirection = normalizedSortMode === 'time_desc' ? 'desc' : 'asc';
-  const sortedItems = isTimeSortMode ? sortByDate(items, timeSortDirection) : items;
+  // "ID": ordine alfanumerico dell'ID dell'item, solo se il profilo lo offre (sortModes).
+  const isIdSortMode = normalizedSortMode === 'id' && supportsIdSortMode(runtimeProfile);
+  const sortById = (arr) => [...arr].sort((a, b) => compareAlphanumeric(a?.imgId, b?.imgId) || ((a?.index ?? 0) - (b?.index ?? 0)));
+  const sortedItems = isTimeSortMode
+    ? sortByDate(items, timeSortDirection)
+    : (isIdSortMode ? sortById(items) : items);
+  // Con l'ordine per ID i gruppi si formano dagli item già ordinati, così anche
+  // dentro ogni gruppo i frame sono in ordine di ID (e, by video, i video per ID).
+  const groupingItems = isIdSortMode ? sortedItems : items;
 
   if (mode === "byrank" || kind === "rank") {
     return chunk(sortedItems, NO_GROUP_VIRTUAL_ROW_SIZE).map((row) => {
@@ -204,13 +215,25 @@ export function buildRows(items, {
 
   const groupedRows =
     kind === 'video'
-      ? groupByVideo(items)
+      ? groupByVideo(groupingItems)
       : (kind === 'metadata' && metadataField
-        ? groupByMetadata(items, metadataField)
+        ? groupByMetadata(groupingItems, metadataField)
         : null);
 
-  const dateGroupedRows = mode === 'bydate' ? groupByDateDay(items) : null;
-  const orderedGroupedRows = sortGroupedRowsByTime(groupedRows);
+  // Ordine dei gruppi, come by video: con "relevance" i gruppi seguono il frame meglio
+  // classificato (ordine di prima apparizione) e i frame interni il rank. Con "id" e
+  // groupOrder "alphanumeric" (es. dive_site) i gruppi vanno in ordine di chiave,
+  // "N/A" in fondo, e i frame interni in ordine di ID.
+  const sortGroupedRowsAlphanumerically = (rows) => {
+    const isMissing = (row) => String(row?.__visioneGroupKey ?? 'N/A') === 'N/A';
+    return [...rows].sort((a, b) => (isMissing(a) - isMissing(b))
+      || compareAlphanumeric(a.__visioneGroupKey, b.__visioneGroupKey));
+  };
+
+  const dateGroupedRows = mode === 'bydate' ? groupByDateDay(groupingItems) : null;
+  const orderedGroupedRows = groupedRows && isIdSortMode && groupBy?.groupOrder === 'alphanumeric'
+    ? sortGroupedRowsAlphanumerically(groupedRows)
+    : sortGroupedRowsByTime(groupedRows);
   const orderedDateGroupedRows = sortGroupedRowsByTime(dateGroupedRows);
   const cappedGroupedRows = orderedGroupedRows
     ? orderedGroupedRows.map((row) => {
@@ -229,7 +252,7 @@ export function buildRows(items, {
 
   if (auto) {
     if (orderedGroupedRows) {
-      if (isVideoLikeGrouping) return cappedGroupedRows || [];
+      if (isCappedGrouping) return cappedGroupedRows || [];
       // One logical group can span multiple visual rows, capped by per-group size.
       return splitGroupedRows(orderedGroupedRows);
     }
@@ -242,8 +265,8 @@ export function buildRows(items, {
   if (mode === "bydate" && orderedDateGroupedRows) return dateCappedRows || [];
 
   // Grouped modes (video or metadata): respect per-group cap.
-  if (isVideoLikeGrouping && cappedGroupedRows) return cappedGroupedRows;
+  if (isCappedGrouping && cappedGroupedRows) return cappedGroupedRows;
   if (orderedGroupedRows) return splitGroupedRows(orderedGroupedRows);
 
-  return chunk(items, perRow);
+  return chunk(sortedItems, perRow);
 }

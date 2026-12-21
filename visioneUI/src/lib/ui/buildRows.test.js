@@ -153,3 +153,49 @@ describe('buildRows: metadata grouping (kind "metadata")', () => {
     expect(rows[0].__visioneGroupKey).toBe('20240101_08');
   });
 });
+
+describe('buildRows: groupOrder "alphanumeric" and sortMode "id"', () => {
+  const siteProfile = profileWith(
+    [{ value: 'byrank' }, { value: 'bysite', metadata: 'dive_site', groupOrder: 'alphanumeric' }, { value: 'byvideo' }],
+    { sortModes: ['relevance', 'id'], timeBadge: { source: 'item_time' } }
+  );
+  const site = (id, diveSite, videoId = id.split('_')[0]) =>
+    item(id, { videoId, raw: { metadata: diveSite ? { dive_site: diveSite } : {} } });
+
+  const mixed = () => [site('z_1', 'Site10'), site('y_1'), site('x_1', 'Site2'), site('w_1', 'Site10'), site('v_1', 'alpha')];
+
+  it('sortMode "relevance": metadata groups follow their best-ranked item, items keep rank order (like byvideo)', () => {
+    const rows = buildRows(mixed(), { viewMode: 'bysite', sortMode: 'relevance', runtimeProfile: siteProfile, resultsPerGroup: 10 });
+    expect(rows.map((r) => r.__visioneGroupKey)).toEqual(['Site10', 'N/A', 'Site2', 'alpha']);
+    expect(rows[0].map((i) => i.imgId)).toEqual(['z_1', 'w_1']);
+  });
+
+  it('sortMode "id": groups alphanumerically (numbers by value), "N/A" last, items by ID', () => {
+    const rows = buildRows(mixed(), { viewMode: 'bysite', sortMode: 'id', runtimeProfile: siteProfile, resultsPerGroup: 10 });
+    expect(rows.map((r) => r.__visioneGroupKey)).toEqual(['alpha', 'Site2', 'Site10', 'N/A']);
+    expect(rows[2].map((i) => i.imgId)).toEqual(['w_1', 'z_1']);
+  });
+
+  it('sortMode "id" orders the whole list by rank layout, and videos by ID in byvideo', () => {
+    const items = [site('b_10'), site('a_3'), site('b_2'), site('a_1')];
+    const rank = buildRows(items, { viewMode: 'byrank', sortMode: 'id', runtimeProfile: siteProfile });
+    expect(rank.flat().map((i) => i.imgId)).toEqual(['a_1', 'a_3', 'b_2', 'b_10']);
+    const byVideo = buildRows(items, { viewMode: 'byvideo', sortMode: 'id', runtimeProfile: siteProfile, resultsPerGroup: 10 });
+    expect(byVideo.map((r) => r.map((i) => i.imgId))).toEqual([['a_1', 'a_3'], ['b_2', 'b_10']]);
+  });
+
+  it('ignores sortMode "id" when the profile does not offer it', () => {
+    const items = [site('b_1'), site('a_1')];
+    const rows = buildRows(items, { viewMode: 'byrank', sortMode: 'id', runtimeProfile: profileWith([{ value: 'byrank' }]) });
+    expect(rows.flat().map((i) => i.imgId)).toEqual(['b_1', 'a_1']);
+  });
+
+  it('limitPerGroup caps a metadata group at resultsPerGroup (like byvideo) instead of splitting it', () => {
+    const capped = profileWith([{ value: 'bysite', metadata: 'dive_site', limitPerGroup: true }]);
+    const items = [site('a_1', 'S'), site('a_2', 'S'), site('a_3', 'S'), site('b_1', 'T')];
+    const rows = buildRows(items, { viewMode: 'bysite', runtimeProfile: capped, resultsPerGroup: 2 });
+    expect(rows.map((r) => r.map((i) => i.imgId))).toEqual([['a_1', 'a_2'], ['b_1']]);
+    const uncapped = buildRows(items, { viewMode: 'bysite', runtimeProfile: siteProfile, resultsPerGroup: 2 });
+    expect(uncapped).toHaveLength(3);
+  });
+});

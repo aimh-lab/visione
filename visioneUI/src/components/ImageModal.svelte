@@ -2,11 +2,13 @@
   import { createEventDispatcher } from "svelte";
   import { focusTrap } from "../utils/ui";
   import SubmitBadge from "./SubmitBadge.svelte";
+  import { submittedVideoIds } from "../stores/sessionStore.js";
   import { visioneAPI } from "../services/api";
   import { formatImageDisplayTitle } from "$lib/titleFormatting.js";
   import { resolveVideoId } from "$lib/videoIdentity.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
   import { createModalFullscreen } from "$lib/modalFullscreen.js";
+  import { resizableModal, loadModalSize, saveModalSize, clampModalSize } from "$lib/modalResize.js";
   
   export let isOpen = false;
   export let image = null;
@@ -23,8 +25,39 @@
   const close = () => dispatch("close");
   const prev = () => dispatch("prev");
   const next = () => dispatch("next");
-  const zoomIn = (e) => { e?.stopPropagation(); dispatch("adjustScale", { delta: 10 }); };
-  const zoomOut = (e) => { e?.stopPropagation(); dispatch("adjustScale", { delta: -10 }); };
+  const zoomIn = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(10); dispatch("adjustScale", { delta: 10 }); };
+  const zoomOut = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(-10); dispatch("adjustScale", { delta: -10 }); };
+
+  // Dimensione scelta trascinando i bordi: ricordata solo per questo modal (chiave "image").
+  // Finché non c'è, vale la dimensione da settings (imageModalScale, −/+).
+  const SIZE_KEY = "image";
+  const MIN_SIZE = { minWidth: 600, minHeight: 360 };
+  let customSize = null;
+  let sizeLoaded = false;
+  let resizeBaseX = 0;
+  let resizeBaseY = 0;
+  $: if (isOpen && !sizeLoaded) {
+    customSize = clampModalSize(loadModalSize(SIZE_KEY), MIN_SIZE);
+    sizeLoaded = true;
+  }
+  // −/+ con una dimensione personalizzata: stesse proporzioni dell'immagine (10px di altezza, 28 di larghezza)
+  function resizeCustomBy(step) {
+    customSize = clampModalSize({ width: customSize.width + step * 2.8, height: customSize.height + step }, MIN_SIZE);
+    saveModalSize(SIZE_KEY, customSize);
+  }
+  const resizeOptions = () => ({
+    disabled: isMaximized,
+    anchorY: "top",
+    ...MIN_SIZE,
+    onStart: () => { resizeBaseX = dragOffsetX; resizeBaseY = dragOffsetY; },
+    onResize: ({ width, height, dx, dy }) => {
+      customSize = { width, height };
+      dragOffsetX = resizeBaseX + dx;
+      dragOffsetY = resizeBaseY + dy;
+    },
+    onEnd: (size) => saveModalSize(SIZE_KEY, size),
+    onReset: () => { customSize = null; saveModalSize(SIZE_KEY, null); }
+  });
 
   // Full screen is temporary: it is not saved to settings.
   let isMaximized = false;
@@ -85,14 +118,18 @@
     : "Frame Details";
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
   $: allowFrameSubmit = showSubmitUI;
+  $: videoAlreadySubmitted = allowFrameSubmit && !isQaChallenge && !!image && !image.submitted
+    && $submittedVideoIds.has(resolveVideoId(image.imgId, image.videoId).videoId);
   $: safeModalScale = Math.max(80, Math.round(Number(modalScale) || 160));
   // Give the preview column enough width to preserve target height similarly to slideshow sizing.
   $: shellWidthPx = Math.max(900, Math.round(safeModalScale * 2.8));
   $: shellHeightPx = Math.max(430, Math.round(safeModalScale + 260));
-  $: modalWidth = `min(98vw, ${shellWidthPx}px)`;
-  $: modalHeight = `min(96vh, ${shellHeightPx}px)`;
+  $: modalWidth = customSize ? `${customSize.width}px` : `min(98vw, ${shellWidthPx}px)`;
+  $: modalHeight = customSize ? `${customSize.height}px` : `min(96vh, ${shellHeightPx}px)`;
   // Full screen: the header, the action bar and the padding take about 260px, as in shellHeightPx.
-  $: previewHeight = isMaximized ? "calc(100vh - 260px)" : `${safeModalScale}px`;
+  $: previewHeight = isMaximized
+    ? "calc(100vh - 260px)"
+    : (customSize ? `${Math.max(80, customSize.height - 260)}px` : `${safeModalScale}px`);
   $: overlayZClass = layer === "dialog" ? "z-[var(--z-dialog-overlay)]" : "z-[var(--z-modal-overlay)]";
   $: contentZClass = layer === "dialog" ? "z-[var(--z-dialog-content)]" : "z-[var(--z-modal-content)]";
 
@@ -113,6 +150,7 @@
   $: hasTupleMembers = tupleMembers.length > 1;
 
   $: if (!isOpen) {
+    sizeLoaded = false;
     metadataLoading = false;
     metadataError = "";
     dragOffsetX = 0;
@@ -367,6 +405,7 @@
 
     <!-- Modal -->
     <div
+      use:resizableModal={resizeOptions()}
       class={`ui-image-modal relative ${contentZClass} bg-white shadow-2xl w-full overflow-hidden flex flex-col ${isMaximized ? '' : 'rounded-xl'}`}
       style={isMaximized
         ? "width: 100vw; height: 100vh;"
@@ -582,8 +621,8 @@
                 <div
                   role="button"
                   tabindex="0"
-                  class="ui-image-modal-submit-btn absolute top-3 right-3 p-2 backdrop-blur-sm rounded-lg transition-all shadow-lg cursor-pointer"
-                    title={isQaChallenge ? 'Submit answer' : 'Submit'}
+                  class="ui-image-modal-submit-btn absolute top-3 right-3 p-2 backdrop-blur-sm rounded-lg transition-all shadow-lg cursor-pointer {videoAlreadySubmitted ? 'ui-submit-btn-video-submitted' : ''}"
+                    title={isQaChallenge ? 'Submit answer' : (videoAlreadySubmitted ? 'Submit (a frame of this video was already submitted)' : 'Submit')}
                     aria-label={isQaChallenge ? 'Submit answer' : 'Submit frame'}
                     on:click={handleSubmit}
                     on:keydown={(e) => e.key === 'Enter' && handleSubmit(e)}
@@ -597,7 +636,11 @@
 
             <!-- Submit badge (sempre visibile se submitted) -->
             {#if allowFrameSubmit}
-              <SubmitBadge submitted={!!image?.submitted} verdict={image?.submissionVerdict} />
+              {#if videoAlreadySubmitted}
+                <SubmitBadge submitted variant="video" label="Video submitted" />
+              {:else}
+                <SubmitBadge submitted={!!image?.submitted} verdict={image?.submissionVerdict} />
+              {/if}
             {/if}
 
           {:else}

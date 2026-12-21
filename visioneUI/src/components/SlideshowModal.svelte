@@ -5,6 +5,8 @@
   import ImageModal from "./ImageModal.svelte";
   import { formatImageTemporalBadge } from "$lib/titleFormatting.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
+  import { submittedVideoIds } from "../stores/sessionStore.js";
+  import { resizableModal, loadModalSize, saveModalSize, clampModalSize } from "$lib/modalResize.js";
 
   export let isOpen = false;
   export let videoId = "";
@@ -488,11 +490,42 @@
 
   function zoomIn(event) {
     event?.stopPropagation?.();
+    if (customSize) return resizeCustomBy(10);
     dispatch("adjustScale", { delta: 10 });
   }
 
+  // Dimensione scelta trascinando i bordi: ricordata solo per lo slideshow (chiave "slideshow").
+  const SIZE_KEY = "slideshow";
+  const MIN_SIZE = { minWidth: 640, minHeight: 420 };
+  let customSize = null;
+  let sizeLoaded = false;
+  let resizeBaseX = 0;
+  let resizeBaseY = 0;
+  $: if (isOpen && !sizeLoaded) {
+    customSize = clampModalSize(loadModalSize(SIZE_KEY), MIN_SIZE);
+    sizeLoaded = true;
+  }
+  function resizeCustomBy(step) {
+    if (!customSize) return;
+    customSize = clampModalSize({ width: customSize.width + step * 2, height: customSize.height + step }, MIN_SIZE);
+    saveModalSize(SIZE_KEY, customSize);
+  }
+  const resizeOptions = () => ({
+    anchorY: "center",
+    ...MIN_SIZE,
+    onStart: () => { resizeBaseX = dragOffsetX; resizeBaseY = dragOffsetY; },
+    onResize: ({ width, height, dx, dy }) => {
+      customSize = { width, height };
+      dragOffsetX = resizeBaseX + dx;
+      dragOffsetY = resizeBaseY + dy;
+    },
+    onEnd: (size) => saveModalSize(SIZE_KEY, size),
+    onReset: () => { customSize = null; saveModalSize(SIZE_KEY, null); }
+  });
+
   function zoomOut(event) {
     event?.stopPropagation?.();
+    if (customSize) return resizeCustomBy(-10);
     dispatch("adjustScale", { delta: -10 });
   }
 
@@ -568,16 +601,19 @@
     : "";
   $: resolvedTitle = String(title || "").trim() || (normalizedVideoId ? `Keyframe Slideshow - ${normalizedVideoId}` : "Keyframe Slideshow");
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
+  $: videoAlreadySubmitted = !isQaChallenge && $submittedVideoIds.has(normalizedVideoId);
   $: allowFrameSubmit = showSubmitUI;
   $: safeModalScale = Math.max(80, Math.round(Number(modalScale) || 160));
   $: shellWidthPx = Math.max(760, Math.round(safeModalScale * 2.0));
-  $: stageHeightPx = Math.max(180, safeModalScale + 36);
+  // Con una dimensione personalizzata lo stage prende l'altezza che resta (header,
+  // controlli e timeline occupano circa 190px).
+  $: stageHeightPx = customSize ? Math.max(180, customSize.height - 190) : Math.max(180, safeModalScale + 36);
   $: shellHeightPx = Math.max(360, stageHeightPx + 190);
-  $: modalWidth = `min(98vw, ${shellWidthPx}px)`;
-  $: modalHeight = `min(96vh, ${shellHeightPx}px)`;
+  $: modalWidth = customSize ? `${customSize.width}px` : `min(98vw, ${shellWidthPx}px)`;
+  $: modalHeight = customSize ? `${customSize.height}px` : `min(96vh, ${shellHeightPx}px)`;
   $: overlayZClass = layer === "dialog" ? "z-[var(--z-dialog-overlay)]" : "z-[var(--z-modal-overlay)]";
   $: contentZClass = layer === "dialog" ? "z-[var(--z-dialog-content)]" : "z-[var(--z-modal-content)]";
-  $: previewHeight = `${safeModalScale}px`;
+  $: previewHeight = customSize ? `${Math.max(80, stageHeightPx - 36)}px` : `${safeModalScale}px`;
   $: timelineProgress = frames.length > 1 ? (currentIndex / (frames.length - 1)) * 100 : 0;
   $: highlightedSet = new Set((Array.isArray(highlightedKeyframes) ? highlightedKeyframes : []).map((entry) => typeof entry === "string" ? entry : entry?.imgId).filter(Boolean));
   $: rankMap = new Map(
@@ -589,6 +625,7 @@
   );
 
   $: if (!isOpen) {
+    sizeLoaded = false;
     loadToken += 1;
     loading = false;
     error = "";
@@ -662,6 +699,7 @@
     ></button>
 
     <div
+      use:resizableModal={resizeOptions()}
       class={`ui-slideshow-modal relative ${contentZClass} w-full bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-2xl flex flex-col`}
       style="width: {modalWidth}; height: {modalHeight}; transform: translate({dragOffsetX}px, {dragOffsetY}px);"
     >
@@ -866,8 +904,14 @@
         </span>
 
         {#if allowFrameSubmit}
+          {#if videoAlreadySubmitted}
+            <span class="ui-submit-badge ui-submit-badge-video inline-flex items-center px-2 py-1 rounded-full text-[10px] font-semibold border select-none"
+              title="A frame of this video has already been submitted">
+              Video submitted
+            </span>
+          {/if}
           <button
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white rounded-lg shadow-md transition-colors font-semibold text-xs"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 {videoAlreadySubmitted ? 'bg-amber-600 hover:bg-amber-500' : 'bg-green-600 hover:bg-green-500'} text-white rounded-lg shadow-md transition-colors font-semibold text-xs"
             on:click={submitCurrentFrame}
             aria-label={isQaChallenge ? 'Submit answer' : 'Submit current frame'}
             title={isQaChallenge ? 'Submit answer' : 'Submit frame'}

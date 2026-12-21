@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
+  import { resizableModal, loadModalSize, saveModalSize } from "$lib/modalResize.js";
   import { focusTrap } from "../utils/ui";
   import ResultsGrid from "./ResultsGrid.svelte";
   import { eventLogger, logEvent } from "../services/logging/eventLogger.js";
@@ -123,6 +124,8 @@
   const MIN_WIDTH = 820;
   const MIN_HEIGHT = 520;
   const EDGE_GAP = 8;
+  // Dimensione scelta dall'utente (bordi o angolo): ricordata solo per il context view.
+  const SIZE_KEY = "context";
 
   let modalRect = { x: 40, y: 40, width: 1200, height: 760 };
   let hasInitializedRect = false;
@@ -250,8 +253,9 @@
 
   function initializeRect() {
     if (typeof window === 'undefined') return;
-    const width = Math.max(MIN_WIDTH, Math.floor(window.innerWidth * 0.9));
-    const height = Math.max(MIN_HEIGHT, Math.floor(window.innerHeight * 0.86));
+    const saved = loadModalSize(SIZE_KEY);
+    const width = saved ? saved.width : Math.max(MIN_WIDTH, Math.floor(window.innerWidth * 0.9));
+    const height = saved ? saved.height : Math.max(MIN_HEIGHT, Math.floor(window.innerHeight * 0.86));
     const x = Math.max(EDGE_GAP, Math.floor((window.innerWidth - width) / 2));
     const y = Math.max(EDGE_GAP, Math.floor((window.innerHeight - height) / 2));
     modalRect = clampRect({ x, y, width, height });
@@ -308,9 +312,29 @@
   }
 
   function handlePointerUp() {
+    if (isResizing) saveModalSize(SIZE_KEY, { width: modalRect.width, height: modalRect.height });
     isDragging = false;
     isResizing = false;
   }
+
+  // Bordi e angoli (azione resizableModal): il bordo trascinato segue il cursore.
+  let edgeResizeStart = modalRect;
+  const resizeOptions = () => ({
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    onStart: () => { edgeResizeStart = modalRect; },
+    onResize: ({ width, height, dir }: { width: number; height: number; dir: string }) => {
+      const start = edgeResizeStart;
+      modalRect = clampRect({
+        width,
+        height,
+        x: dir.includes('w') ? start.x + start.width - width : start.x,
+        y: dir.includes('n') ? start.y + start.height - height : start.y
+      });
+    },
+    onEnd: () => saveModalSize(SIZE_KEY, { width: modalRect.width, height: modalRect.height }),
+    onReset: () => { saveModalSize(SIZE_KEY, null); initializeRect(); }
+  });
 
   function handleWindowResize() {
     modalRect = clampRect(modalRect);
@@ -398,6 +422,7 @@
     ></button>
 
     <div
+      use:resizableModal={resizeOptions()}
       class="video-summary-modal ui-context-modal fixed z-[var(--z-modal-content)] overflow-hidden rounded-xl border border-slate-600 bg-slate-900 shadow-[0_24px_60px_rgba(2,6,23,0.65)] ring-1 ring-sky-500/30 flex flex-col animate-modal-in"
       style={`left:${modalRect.x}px; top:${modalRect.y}px; width:${modalRect.width}px; height:${modalRect.height}px;`}
     >

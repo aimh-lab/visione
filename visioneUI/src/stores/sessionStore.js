@@ -1,5 +1,11 @@
-import { writable, get } from 'svelte/store';
+import { writable, derived, get } from 'svelte/store';
 import { uiStore } from './uiStore.js';
+import { resolveVideoId } from '../lib/videoIdentity.js';
+
+/** Video a cui appartiene un frame sottomesso (stessa risoluzione usata per il submit a DRES). */
+export function videoIdOfFrame(frame) {
+  return resolveVideoId(frame?.imgId, frame?.videoId).videoId;
+}
 
 const DEFAULT = {
   rfPositive: [],
@@ -234,3 +240,17 @@ function createSessionStore() {
 }
 
 export const sessionStore = createSessionStore();
+
+// Video di cui è già stato sottomesso almeno un frame: serve a segnalare nella UI
+// gli altri frame dello stesso video e a chiedere conferma prima di sottometterne
+// un altro (in AVS un secondo frame dello stesso video è penalizzato).
+/** Frame già sottomessi in questa sessione che appartengono al video `videoId`. */
+export function submittedFramesOfVideo(videoId) {
+  const id = String(videoId || '').trim();
+  if (!id) return [];
+  return (get(sessionStore).submittedImages || []).filter((frame) => videoIdOfFrame(frame) === id);
+}
+
+export const submittedVideoIds = derived(sessionStore, ($s) => new Set(
+  ($s.submittedImages || []).map(videoIdOfFrame).filter(Boolean)
+));

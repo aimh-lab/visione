@@ -122,7 +122,9 @@ describe('resolveGroupByConfig', () => {
       mode: 'bycountry',
       label: expect.any(String),
       kind: 'metadata',
-      metadata: 'country'
+      metadata: 'country',
+      groupOrder: 'relevance',
+      limitPerGroup: false
     });
   });
 

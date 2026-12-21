@@ -12,6 +12,7 @@ import { DRES_CHALLENGE_TYPES, normalizeChallengeType as normalizeDresChallengeT
 import { resolveVideoId } from '../videoIdentity.js';
 import { resolveVideoTimeReferenceSeconds } from '../videoTimeReference.js';
 import { warnFallback } from '../fallbackWarn.js';
+import { submittedFramesOfVideo } from '../../stores/sessionStore.js';
 
 function resolveVideoIdForSubmission(imgId, explicitVideoId) {
   const { videoId, source } = resolveVideoId(imgId, explicitVideoId);
@@ -324,6 +325,27 @@ export function createDresController({ sessionStore, findFrame, updateVerdictInV
     if (!frameObj) {
       onFrameSubmitEvent?.({ imgId, accepted: false, reason: 'frame-not-found', challengeType });
       return { accepted: false, verdict: '', description: 'Frame not found' };
+    }
+
+    // AVS: sottomettere più frame dello stesso video è penalizzato. Lo si
+    // permette comunque, ma solo dopo conferma esplicita. Vale per tutti i
+    // percorsi di submit (griglia, modali, player, scorciatoie da tastiera),
+    // che passano tutti da qui.
+    if (challengeType === 'AVS' && typeof window !== 'undefined') {
+      const videoId = resolveVideoId(imgId, frameObj?.videoId).videoId;
+      const previous = submittedFramesOfVideo(videoId);
+      if (previous.length > 0) {
+        const ok = window.confirm(
+          `A frame of video ${videoId} has already been submitted `
+          + `(${previous.length} ${previous.length === 1 ? 'frame' : 'frames'}).\n`
+          + 'Submitting another frame of the same video may be penalized in AVS.\n\n'
+          + 'Submit this frame anyway?'
+        );
+        if (!ok) {
+          onFrameSubmitEvent?.({ imgId, accepted: false, reason: 'cancelled-duplicate-video', challengeType, videoId });
+          return { accepted: false, verdict: '', description: 'Cancelled by user (video already submitted)' };
+        }
+      }
     }
 
     const selectedEvaluationId = getSelectedEvaluationId(settings, challengeType);

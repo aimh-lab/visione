@@ -42,7 +42,7 @@
   import StatusBar from '../components/StatusBar.svelte';
   import { uiStore } from '../stores/uiStore.js';
   import { get } from 'svelte/store';
-  import { sessionStore } from '../stores/sessionStore.js';
+  import { sessionStore, submittedFramesOfVideo } from '../stores/sessionStore.js';
   import { browser } from '$app/environment';
   import { pushState } from '$app/navigation';
   import { createSearchController } from '$lib/controllers/searchController.js';
@@ -1343,10 +1343,8 @@
   $: _v2Idx = new Map((view2Frames || []).map((f, i) => [f.imgId, i]));
 
   // DRES submission controller
-  const dresCtrl = createDresController({
-    sessionStore,
-    getRuntimeProfile: () => runtimeProfile,
-    findFrame: (imgId, fallback) => {
+  // Frame da sottomettere: dalla griglia, dalla View2 o, per i submit dal player, dal fallback.
+  function findSubmissionFrame(imgId, fallback) {
       const gIdx = _imagesIdx.get(imgId);
       if (gIdx !== undefined) return images[gIdx];
       const fIdx = _v2Idx.get(imgId);
@@ -1362,7 +1360,12 @@
             raw: fallback.raw ?? null
           }
         : null;
-    },
+  }
+
+  const dresCtrl = createDresController({
+    sessionStore,
+    getRuntimeProfile: () => runtimeProfile,
+    findFrame: findSubmissionFrame,
     updateVerdictInViews: (imgId, verdict) => {
       const fIdx = _v2Idx.get(imgId);
       if (fIdx !== undefined) {
@@ -1426,6 +1429,12 @@
     }
   }
 
+  // Frame dello stesso video già sottomessi (stesso criterio della conferma AVS in dresController).
+  function countSubmittedFramesOfSameVideo(imgId, fallback) {
+    const frame = findSubmissionFrame(imgId, fallback);
+    return submittedFramesOfVideo(resolveVideoId(imgId, frame?.videoId ?? fallback?.videoId).videoId).length;
+  }
+
   const submitByImgIdRaw = (imgId, fallback, origin = 'grid') => loggedSubmission(
     'answer_submission.frame_answer',
     String(imgId || ''),
@@ -1433,7 +1442,8 @@
       ...describeItem(fallback && typeof fallback === 'object' ? { ...fallback, imgId: String(imgId || '') } : String(imgId || '')),
       // Submitted from the player: the playback position actually submitted.
       t: Number.isFinite(Number(fallback?.raw?.currentTime)) ? Number(fallback.raw.currentTime) : undefined,
-      origin
+      origin,
+      videoAlreadySubmitted: countSubmittedFramesOfSameVideo(imgId, fallback) || undefined
     },
     () => dresCtrl.submitByImgId(imgId, fallback)
   );
@@ -1594,7 +1604,17 @@
       source: String(source || 'submit').trim(),
       title: String(title || '').trim()
     };
+    pauseAllPlayingVideos();
     isQaAnswerModalOpen = true;
+  }
+
+  // The Q&A prompt sits above every modal: stop any playing video (main or nested player)
+  // so the user can type the answer without the clip running underneath.
+  function pauseAllPlayingVideos() {
+    if (typeof document === 'undefined') return;
+    for (const video of document.querySelectorAll('video')) {
+      if (!video.paused) video.pause();
+    }
   }
 
   async function handleQaAnswerSubmit(event) {
@@ -2401,11 +2421,57 @@
     searchModal.close({ keepSelection: true });
   };
 
+  // Primo frame del gruppo (video, dive site, ...) precedente/successivo, in ordine di
+  // visualizzazione. Le righe di displayRows portano la chiave del gruppo in
+  // __visioneGroupKey; un gruppo può occupare più righe consecutive. Ai bordi non
+  // fa il giro: resta sul gruppo corrente (restituisce -1).
+  function getFirstOfAdjacentGroup(currentIndex, direction) {
+    const rows = Array.isArray(displayRows) ? displayRows : [];
+    const groupKeyOf = (rowIdx) => String(rows[rowIdx]?.__visioneGroupKey ?? `row-${rowIdx}`);
+    const currentRow = rows.findIndex((row) => row.some((item) => item.index === currentIndex));
+    if (currentRow < 0) return rows[0]?.[0]?.index ?? -1;
+
+    const currentKey = groupKeyOf(currentRow);
+    let r = currentRow;
+    // Esce dal video corrente
+    while (r >= 0 && r < rows.length && groupKeyOf(r) === currentKey) r += direction;
+    if (r < 0 || r >= rows.length) return -1;
+    // Andando indietro, risale alla prima riga di quel video
+    if (direction < 0) {
+      const targetKey = groupKeyOf(r);
+      while (r > 0 && groupKeyOf(r - 1) === targetKey) r -= 1;
+    }
+    return rows[r]?.[0]?.index ?? -1;
+  }
+
+  // Frecce su/giù (toFirstOfRow): in by rank si comportano come sinistra/destra;
+  // by video e nei raggruppamenti per metadato (es. MVK by dive site / dive session)
+  // vanno al gruppo precedente/successivo; by date alla riga precedente/successiva.
+  // Restituisce l'etichetta per il feedback.
   function navigateImage(offset, toFirstOfRow = false) {
     const currentIndex = $searchModal.selected?.index ?? lastViewedSearchIndex ?? -1;
     let targetIndex = -1;
+    let feedback = offset < 0 ? 'Previous frame' : 'Next frame';
+    let moveBy = 'frame';
 
-    if (toFirstOfRow) {
+    const activeGroupBy = resolveGroupByConfig($uiStore.viewMode, runtimeProfile);
+    const groupKind = String(activeGroupBy?.kind || '').trim().toLowerCase();
+    if (toFirstOfRow && groupKind === 'rank') {
+      toFirstOfRow = false;
+    }
+
+    if (toFirstOfRow && (isVideoLikeGroupBy(activeGroupBy) || groupKind === 'metadata')) {
+      // "video" by video; per i metadati il nome del campo (dive_site -> "dive site")
+      const unit = isVideoLikeGroupBy(activeGroupBy)
+        ? 'video'
+        : (String(activeGroupBy?.metadata || '').replace(/_/g, ' ').trim() || 'group');
+      feedback = offset < 0 ? `Previous ${unit}` : `Next ${unit}`;
+      moveBy = 'group';
+      targetIndex = getFirstOfAdjacentGroup(currentIndex, offset < 0 ? -1 : 1);
+      if (targetIndex < 0) return offset < 0 ? `First ${unit}` : `Last ${unit}`;
+    } else if (toFirstOfRow) {
+      feedback = offset < 0 ? 'Row up' : 'Row down';
+      moveBy = 'row';
       targetIndex = getFirstOfNextRow(Math.max(0, currentIndex), offset);
     } else {
       // Navigate in display order (respects byvideo/bydate grouping)
@@ -2430,10 +2496,27 @@
         ...describeItem(targetItem),
         // frame_id of the keyframe shown before.
         from: $searchModal.isOpen ? String(images[currentIndex]?.imgId || '') : undefined,
-        direction: offset < 0 ? 'previous' : 'next'
+        direction: offset < 0 ? 'previous' : 'next',
+        moveBy
       });
       tick().then(() => ui.scrollToImage(imagesContainer, targetIndex));
     }
+    return feedback;
+  }
+
+  // Cambio di raggruppamento/ordinamento scelto dall'utente (toolbar), con il relativo evento di log.
+  function changeViewMode(mode) {
+    const from = get(uiStore).viewMode;
+    uiStore.actions.setViewMode(mode);
+    const to = get(uiStore).viewMode;
+    if (to !== from) logEvent('browsing.inter_video.arrangement.group_by', String(to), { from, to, queryId: currentQueryId || undefined });
+  }
+
+  function changeSortMode(mode) {
+    const from = get(uiStore).sortMode;
+    uiStore.actions.setSortMode(mode);
+    const to = get(uiStore).sortMode;
+    if (to !== from) logEvent('browsing.inter_video.arrangement.sort', String(to), { from, to, queryId: currentQueryId || undefined });
   }
 
   // Quick actions dalla status bar
@@ -2993,6 +3076,8 @@ function handleViewSubmitted() {
 
 <InputModal
   isOpen={isQaAnswerModalOpen}
+  layer="prompt"
+  blurBackdrop={false}
   title="Submit Q&A answer"
   icon="default"
   submitLabel="Submit answer"
@@ -3262,8 +3347,8 @@ function handleViewSubmitted() {
   on:change={(e) => uiStore.actions.setLayoutTab(e.detail.tab)}
   on:toggleSidebar={() => uiStore.actions.toggleSidebar()}
   on:toggleRightSidebar={() => uiStore.actions.toggleRightSidebar()}
-  on:changeViewMode={(e) => uiStore.actions.setViewMode(e.detail.mode)}
-  on:changeSortMode={(e) => uiStore.actions.setSortMode(e.detail.mode)}
+  on:changeViewMode={(e) => changeViewMode(e.detail.mode)}
+  on:changeSortMode={(e) => changeSortMode(e.detail.mode)}
   on:adjustKeyframeSize={(e) => adjustActiveImageViewScale(e?.detail?.delta)}
   on:openSettings={() => (isSettingsOpen = true)}
   on:changeChallengeType={handleChangeChallengeType}

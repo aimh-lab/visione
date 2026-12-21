@@ -51,6 +51,10 @@ export default defineConfig(({ mode }) => {
         : true,
       host: true,  // o '0.0.0.0' per accettare connessioni da tutti gli indirizzi
       port: devServerPort,
+      // Vite skips the Host check for HTTP when https is on, but still applies it
+      // to the HMR WebSocket: hostnames used from other machines must be listed
+      // here or HMR fails. Same list as VITE_DEV_MKCERT_HOSTS (IPs are always allowed).
+      allowedHosts: devMkcertHosts,
       // The interaction-log catalog (docs/logging/hierarchy.json) is imported by
       // src/services/logging/catalog.js; the dev server must be allowed to serve it.
       fs: { allow: ['docs'] }

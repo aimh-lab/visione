@@ -319,6 +319,9 @@
   --z-modal-content: 1001;
   --z-dialog-overlay: 2000;
   --z-dialog-content: 2001;
+  /* Prompts that must stay above any modal/dialog (e.g. Q&A submit). */
+  --z-prompt-overlay: 3000;
+  --z-prompt-content: 3001;
 
   /* Base font size responsive */
   font-size: clamp(12px, 1.2vw, 16px);
@@ -368,6 +371,8 @@ html[data-dres-enabled='false'] .ui-challenge-control {
    Hybrid by design: light workspace with dark sidebars.
    ================================================================ */
 :root[data-theme='default'] {
+  --ui-video-row-submitted-bg: #cfd5de;
+  --ui-video-row-submitted-border: #8b97a8;
   --ui-bg: #f3f4f6;
   --ui-surface: #ffffff;
   --ui-surface-muted: #f8fafc;
@@ -449,6 +454,8 @@ html[data-dres-enabled='false'] .ui-challenge-control {
    ================================================================ */
 :root[data-theme='light'] {
   color-scheme: light;
+  --ui-video-row-submitted-bg: #d3d9e2;
+  --ui-video-row-submitted-border: #8b97a8;
 
   --ui-bg: #f8fafc;
   --ui-surface: #ffffff;
@@ -602,6 +609,8 @@ html[data-dres-enabled='false'] .ui-challenge-control {
    ================================================================ */
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --ui-video-row-submitted-bg: #3b4659;
+  --ui-video-row-submitted-border: #7b879b;
 
   --ui-bg: #0b1220;
   --ui-surface: #0f172a;
@@ -1754,6 +1763,28 @@ body {
   color: var(--ui-submit-badge-warning-text);
   border-color: var(--ui-submit-badge-warning-ring);
 }
+/* Riga by-video di un video già sottomesso: grigio ben distinguibile dallo sfondo
+   bianco/scuro delle altre righe; i colori sono per tema (--ui-video-row-submitted-*). */
+.ui-video-row-submitted {
+  background-color: var(--ui-video-row-submitted-bg, #cfd5de);
+  border-color: var(--ui-video-row-submitted-border, #8b97a8);
+}
+/* Frame non sottomesso di un video già sottomesso (AVS: un altro submit è penalizzato) */
+.ui-submit-badge-video {
+  background: rgba(30, 41, 59, 0.88);
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.7);
+  border-style: dashed;
+}
+.ui-video-already-submitted {
+  filter: grayscale(0.85);
+  opacity: 0.55;
+  transition: filter 0.2s, opacity 0.2s;
+}
+.group:hover .ui-video-already-submitted {
+  filter: grayscale(0.3);
+  opacity: 0.85;
+}
 .ui-submit-badge-error {
   background: var(--ui-submit-badge-error-bg);
   color: var(--ui-submit-badge-error-text);
@@ -1852,6 +1883,13 @@ body {
 }
 .ui-image-modal-submit-btn:hover {
   background: var(--ui-modal-submit-btn-hover-bg);
+}
+/* Un frame dello stesso video è già stato sottomesso */
+.ui-image-modal-submit-btn.ui-submit-btn-video-submitted {
+  background: rgba(217, 119, 6, 0.85);
+}
+.ui-image-modal-submit-btn.ui-submit-btn-video-submitted:hover {
+  background: rgb(217, 119, 6);
 }
 .ui-image-modal-kbd {
   background: var(--ui-surface);

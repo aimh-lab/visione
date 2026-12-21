@@ -7,6 +7,7 @@ const ICONS = {
   date: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`,
   timeAsc: `<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>`,
   timeDesc: `<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>`,
+  id: `<path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/>`,
   metadata: `<rect x="4" y="4" width="16" height="16" rx="3" ry="3"/><path d="M8 9h8M8 13h8M8 17h5"/>`
 };
 
@@ -52,8 +53,22 @@ export const SORT_MODE_OPTIONS = [
     label: 'Newest First',
     description: 'Order results from newest to oldest',
     icon: ICONS.timeDesc
+  },
+  {
+    value: 'id',
+    label: 'ID',
+    description: 'Order results by item ID (alphanumeric)',
+    icon: ICONS.id
   }
 ];
+
+// Collator per gli ordinamenti alfanumerici: confronta i numeri per valore
+// ("site_2" prima di "site_10") e ignora maiuscole/minuscole.
+const ALPHANUMERIC_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export function compareAlphanumeric(a, b) {
+  return ALPHANUMERIC_COLLATOR.compare(String(a ?? ''), String(b ?? ''));
+}
 
 const DEFAULT_BY_VALUE = new Map(DEFAULT_GROUP_BY_OPTIONS.map((option) => [option.value, option]));
 
@@ -108,13 +123,21 @@ function normalizeEntry(entry, index) {
     kind = preset.kind;
   }
 
+  // Ordine dei gruppi quando l'ordinamento scelto è "ID": "relevance" (default, il
+  // gruppo del primo item in ordine di ID) o "alphanumeric" (per chiave del gruppo,
+  // es. nome del dive site). Con "Relevance" i gruppi seguono sempre il rank.
+  const groupOrder = toSafeString(entry.groupOrder).toLowerCase() === 'alphanumeric' ? 'alphanumeric' : 'relevance';
+
   return {
     value,
     label,
     description,
     icon: ICONS[kind] || ICONS.video,
     kind,
-    metadata: kind === 'metadata' ? metadata : undefined
+    metadata: kind === 'metadata' ? metadata : undefined,
+    groupOrder,
+    // true: al massimo resultsPerGroup frame per gruppo, come by video
+    limitPerGroup: entry.limitPerGroup === true
   };
 }
 
@@ -196,9 +219,26 @@ export function supportsEpochSortMode(runtimeProfile = {}) {
   return toSafeString(runtimeProfile?.timeBadge?.source || 'epoch').toLowerCase() === 'epoch';
 }
 
+// Un profilo può elencare esplicitamente gli ordinamenti disponibili
+// ("sortModes": ["relevance", "id"]); altrimenti: relevance, più i due
+// ordinamenti temporali se il dataset ha un tempo assoluto (epoch).
 export function getAvailableSortModeOptions(runtimeProfile = {}) {
-  if (supportsEpochSortMode(runtimeProfile)) return SORT_MODE_OPTIONS;
+  const configured = Array.isArray(runtimeProfile?.sortModes)
+    ? runtimeProfile.sortModes.map((v) => toSafeString(v).toLowerCase()).filter(Boolean)
+    : null;
+  if (configured) {
+    const options = configured
+      .map((value) => SORT_MODE_OPTIONS.find((option) => option.value === value))
+      .filter((option) => option && (!option.value.startsWith('time_') || supportsEpochSortMode(runtimeProfile)));
+    if (options.length > 0) return options;
+    warnFallback('groupByConfig.getAvailableSortModeOptions', `runtimeProfile.sortModes (${JSON.stringify(runtimeProfile.sortModes)}) has no usable sort mode; using the defaults.`, { sortModes: runtimeProfile.sortModes });
+  }
+  if (supportsEpochSortMode(runtimeProfile)) return SORT_MODE_OPTIONS.filter((option) => option.value !== 'id');
   return SORT_MODE_OPTIONS.filter((option) => option.value === 'relevance');
+}
+
+export function supportsIdSortMode(runtimeProfile = {}) {
+  return getAvailableSortModeOptions(runtimeProfile).some((option) => option.value === 'id');
 }
 
 export function resolveGroupByConfig(viewMode, runtimeProfile = {}) {
@@ -210,7 +250,9 @@ export function resolveGroupByConfig(viewMode, runtimeProfile = {}) {
     mode: active.value,
     label: active.label,
     kind: active.kind,
-    metadata: active.metadata || ''
+    metadata: active.metadata || '',
+    groupOrder: active.groupOrder || 'relevance',
+    limitPerGroup: active.limitPerGroup === true
   };
 }
 

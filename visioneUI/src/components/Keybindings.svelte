@@ -9,7 +9,7 @@
   export let isVideoPlayerOpen = false;
   /** @type {() => void} */
   export let onOpenAtSelected = () => {};
-  /** @type {(offset: number, toFirstOfRow?: boolean) => void} */
+  /** @type {(offset: number, toFirstOfRow?: boolean) => string | void} */
   export let onNavigateImage = (_offset, _toFirstOfRow = false) => {};
   /** @type {() => void} */
   export let onCloseModal = () => {};
@@ -127,13 +127,13 @@
       }
       else if (e.key === "ArrowUp") {
         // Vai al primo della riga sopra
-        onNavigateImage(-1, true); // offset -1, toFirstOfRow true
-        showActionFeedback('Row up');
+        // by rank: come freccia sinistra; by video: video precedente; altrimenti riga sopra
+        showActionFeedback(onNavigateImage(-1, true) || 'Row up');
       }
       else if (e.key === "ArrowDown") {
         // Vai al primo della riga sotto
-        onNavigateImage(1, true); // offset 1, toFirstOfRow true
-        showActionFeedback('Row down');
+        // by rank: come freccia destra; by video: video successivo; altrimenti riga sotto
+        showActionFeedback(onNavigateImage(1, true) || 'Row down');
       }
       else if (e.key === "Escape") {
         onCloseModal();
@@ -257,12 +257,10 @@
         showActionFeedback('Next frame');
       }
       else if (e.key === "ArrowUp") {
-        onNavigateImage(-1, true);
-        showActionFeedback('Row up');
+        showActionFeedback(onNavigateImage(-1, true) || 'Row up');
       }
       else if (e.key === "ArrowDown") {
-        onNavigateImage(1, true);
-        showActionFeedback('Row down');
+        showActionFeedback(onNavigateImage(1, true) || 'Row down');
       }
       else if (e.key === "Enter" || e.key === " ") {
         onOpenAtSelected();
@@ -431,7 +429,7 @@
               </div>
             </div>
             <div class="ui-help-row flex items-center justify-between py-2 px-3 rounded-lg">
-              <span class="ui-help-row-label">Navigate rows</span>
+              <span class="ui-help-row-label" title="By rank: previous/next frame · By video and metadata groupings (e.g. dive site/session): previous/next group · By day: previous/next row">Previous / next group</span>
               <div class="flex items-center space-x-1">
                 <kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd>
               </div>

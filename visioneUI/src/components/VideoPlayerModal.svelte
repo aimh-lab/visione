@@ -3,9 +3,11 @@
   import { focusTrap, tooltip } from "../utils/ui";
   import { visioneAPI } from "../services/api.js";
   import { toasts } from "../stores/toastStore.js";
+  import { submittedVideoIds } from "../stores/sessionStore.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
   import { safeLoadJSON, safeSaveJSON } from "../stores/persistentState.js";
   import { createModalFullscreen } from "$lib/modalFullscreen.js";
+  import { resizableModal, loadModalSize, saveModalSize, clampModalSize } from "$lib/modalResize.js";
 
   const VOLUME_STORAGE_KEY = "visione-video-volume";
 
@@ -115,16 +117,53 @@
   let dragBaseX = 0;
   let dragBaseY = 0;
 
-  // −/+ change the shared "Slideshow / video size" setting, like the slideshow.
+  // −/+ change the shared "Slideshow / video size" setting, like the slideshow;
+  // once the window was resized by its edges, they resize that size instead.
   function zoomIn(event?: Event) {
     event?.stopPropagation();
+    if (customSize) return resizeCustomBy(10);
     dispatch("adjustScale", { delta: 10 });
   }
 
   function zoomOut(event?: Event) {
     event?.stopPropagation();
+    if (customSize) return resizeCustomBy(-10);
     dispatch("adjustScale", { delta: -10 });
   }
+
+  // Dimensione scelta trascinando i bordi: ricordata solo per il video player (chiave "video").
+  const SIZE_KEY = "video";
+  const MIN_SIZE = { minWidth: 640, minHeight: 420 };
+  let customSize: { width: number; height: number } | null = null;
+  let sizeLoaded = false;
+  let resizeBaseX = 0;
+  let resizeBaseY = 0;
+  $: if (isOpen && !sizeLoaded) {
+    customSize = clampModalSize(loadModalSize(SIZE_KEY), MIN_SIZE);
+    sizeLoaded = true;
+  }
+  $: if (!isOpen) sizeLoaded = false;
+  function resizeCustomBy(step: number) {
+    if (!customSize) return;
+    customSize = clampModalSize({ width: customSize.width + step * 2, height: customSize.height + step }, MIN_SIZE);
+    saveModalSize(SIZE_KEY, customSize);
+  }
+  const resizeOptions = () => ({
+    disabled: isMaximized,
+    anchorY: "center" as const,
+    ...MIN_SIZE,
+    onStart: () => { resizeBaseX = dragOffsetX; resizeBaseY = dragOffsetY; },
+    onResize: ({ width, height, dx, dy }: { width: number; height: number; dx: number; dy: number }) => {
+      customSize = { width, height };
+      dragOffsetX = resizeBaseX + dx;
+      dragOffsetY = resizeBaseY + dy;
+    },
+    onEnd: (size: { width: number; height: number }) => saveModalSize(SIZE_KEY, size),
+    onReset: () => { customSize = null; saveModalSize(SIZE_KEY, null); }
+  });
+  // Con una dimensione personalizzata il layout è quello a colonna del full screen:
+  // il video occupa lo spazio che resta tolti header, controlli e timeline.
+  $: fillLayout = isMaximized || !!customSize;
 
   // Full screen is temporary: it is not saved to settings.
   let isMaximized = false;
@@ -894,6 +933,11 @@
     })
   );
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
+  // videoId/videoUrl passati come argomenti solo per far ricalcolare il valore quando cambiano
+  // (deriveVideoId() li legge)
+  const isCurrentVideoSubmitted = (ids: Set<string>, _videoId: unknown, _videoUrl: unknown) =>
+    ids.has(deriveVideoId());
+  $: videoAlreadySubmitted = !isQaChallenge && isCurrentVideoSubmitted($submittedVideoIds, videoId, videoUrl);
   $: allowFrameSubmit = showSubmitUI;
   // Precomputed once per rankMap change instead of inside getRankColor/getRankCategory,
   // which were each recomputing Math.max(...rankMap.values()) — O(n) — on every call,
@@ -981,10 +1025,13 @@
       aria-label="Close video player modal"
     ></button>
     <div
-      class="ui-video-player-modal relative {contentZClass} bg-gray-900 shadow-2xl {isMaximized ? 'flex flex-col' : 'rounded-xl'}"
+      use:resizableModal={resizeOptions()}
+      class="ui-video-player-modal relative {contentZClass} bg-gray-900 shadow-2xl {fillLayout ? 'flex flex-col' : ''} {isMaximized ? '' : 'rounded-xl'}"
       style={isMaximized
         ? "width: 100vw; height: 100vh;"
-        : `width: ${modalWidth}; transform: translate(${dragOffsetX}px, ${dragOffsetY}px);`}
+        : (customSize
+          ? `width: ${customSize.width}px; height: ${customSize.height}px; transform: translate(${dragOffsetX}px, ${dragOffsetY}px);`
+          : `width: ${modalWidth}; transform: translate(${dragOffsetX}px, ${dragOffsetY}px);`)}
     >
       
       <!-- Header -->
@@ -1061,13 +1108,13 @@
       </div>
 
       <!-- Video -->
-      <div class="ui-video-player-stage relative bg-black group {isMaximized ? 'flex-1 min-h-0' : ''}">
+      <div class="ui-video-player-stage relative bg-black group {fillLayout ? 'flex-1 min-h-0' : ''}">
         <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={videoEl}
           src={videoUrl}
-          class="w-full cursor-pointer {isMaximized ? 'h-full object-contain' : 'h-auto'}"
-          style={isMaximized ? "" : `max-height: ${videoMaxHeight};`}
+          class="w-full cursor-pointer {fillLayout ? 'h-full object-contain' : 'h-auto'}"
+          style={fillLayout ? "" : `max-height: ${videoMaxHeight};`}
           autoplay
           playsinline
           preload="metadata"
@@ -1253,8 +1300,14 @@
         </span>
 
         {#if allowFrameSubmit}
+          {#if videoAlreadySubmitted}
+            <span class="ui-submit-badge ui-submit-badge-video inline-flex items-center px-2 py-1 rounded-full text-[10px] font-semibold border select-none"
+              title="A frame of this video has already been submitted">
+              Video submitted
+            </span>
+          {/if}
           <button
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white rounded-lg shadow-md transition-colors font-semibold text-xs"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 {videoAlreadySubmitted ? 'bg-amber-600 hover:bg-amber-500' : 'bg-green-600 hover:bg-green-500'} text-white rounded-lg shadow-md transition-colors font-semibold text-xs"
             on:click={submitCurrentFrame}
             use:tooltip={{ text: 'Submit frame', shortcut: 'S', position: 'top' }}
             aria-label={isQaChallenge ? 'Submit answer' : 'Submit current frame'}

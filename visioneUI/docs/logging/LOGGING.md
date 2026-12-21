@@ -149,6 +149,7 @@ Every attribute has one meaning wherever it appears.
 | `polarity` | string | positive \| negative. |
 | `name` | string | Name of a model, method, template, example or panel. |
 | `direction` | string | back \| forward \| previous \| next \| unknown. |
+| `moveBy` | string | What a keyboard move skipped over: frame (previous/next keyframe in display order) \| row (first keyframe of the previous/next row) \| group (first keyframe of the previous/next video or metadata group, e.g. dive site). |
 | `all` | boolean | True when the action applied to all items at once. |
 | `count` | integer | Number of items involved (keyframes, steps, files, or repeated frame steps). |
 | `submissionId` | string | Identifier linking an Answer Submission event to its system.submission_result. |
@@ -157,6 +158,7 @@ Every attribute has one meaning wherever it appears.
 | `changes` | object | Changed settings as {key: newValue}. |
 | `fileName` | string | Name of an uploaded file. |
 | `url` | string | URL of an external image, or of the API service of the new collection (change_collection). |
+| `videoAlreadySubmitted` | number | Frames of the same video already submitted in this session when another one is submitted (absent when none). In AVS the user confirmed a warning before sending. |
 <!-- END:attributes -->
 
 ## 5. Actions
@@ -223,7 +225,7 @@ One table per class. *Logged* tells whether the current version of VISIONE write
 
 | `action` | Logged | When | `value` | Other fields |
 |---|---|---|---|---|
-| `answer_submission.frame_answer` | yes | A keyframe or a player timestamp is submitted (attribute: origin = grid \| image viewer \| keyboard \| player \| slideshow \| summary). | frame_id of the submitted keyframe (or of the nearest keyframe for player submissions). | `submissionId`, `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `t`, `origin`, `challengeType` |
+| `answer_submission.frame_answer` | yes | A keyframe or a player timestamp is submitted (attribute: origin = grid \| image viewer \| keyboard \| player \| slideshow \| summary). | frame_id of the submitted keyframe (or of the nearest keyframe for player submissions). | `submissionId`, `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `t`, `origin`, `challengeType`, `videoAlreadySubmitted` |
 | `answer_submission.text_answer` | yes | A textual answer is submitted (Q&A tasks). | Submitted answer text. | `submissionId`, `text`, `challengeType` |
 
 ### Browsing
@@ -232,14 +234,14 @@ One table per class. *Logged* tells whether the current version of VISIONE write
 |---|---|---|---|---|
 | `browsing.inter_video.inspection.scroll` | yes | The user scrolls the result grid (wheel, touch, scrollbar, scroll keys, scroll-to-top button). One event once the grid stops moving, with the range of display positions now on screen; the keyframes are in the display file. Changes the user did not make (the first view of a display, back to the top after a search, a resize) are system.viewport records. | Range of the display positions on screen, '<first>-<last>'. | `queryId`, `displayId`, `view`, `first`, `last` |
 | `browsing.inter_video.inspection.hover` | yes | The pointer rests on a result keyframe. One event per keyframe, stamped when the pointer entered, with the time it stayed on it; leaving and coming back within 1 s without resting on another keyframe is the same hover. Hovers shorter than 300 ms (the pointer passing over) are not logged. | frame_id of the hovered keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `durationMs` |
-| `browsing.inter_video.inspection.move_selection` | yes | The keyboard selection moves across the grid without opening the image viewer. | frame_id of the newly selected keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `direction` |
+| `browsing.inter_video.inspection.move_selection` | yes | The keyboard selection moves across the grid without opening the image viewer (attribute: moveBy = frame \| row \| group). | frame_id of the newly selected keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `direction`, `moveBy` |
 | `browsing.inter_video.inspection.image_viewer.open` | yes | A result keyframe is opened in the enlarged image viewer. | frame_id of the opened keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `origin` |
-| `browsing.inter_video.inspection.image_viewer.navigate` | yes | The image viewer moves to the previous/next result. | frame_id of the keyframe now shown. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `from`, `direction` |
+| `browsing.inter_video.inspection.image_viewer.navigate` | yes | The image viewer moves to the previous/next result, or to the first keyframe of the previous/next row or group (attribute: moveBy). | frame_id of the keyframe now shown. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `from`, `direction`, `moveBy` |
 | `browsing.inter_video.inspection.image_viewer.close` | yes | The image viewer is closed. | frame_id shown when closing. | `item`, `frame_id`, `frame_t`, `durationMs` |
 | `browsing.inter_video.inspection.close_up.enlarge_keyframes` | yes | Keyframes in the grid are made larger (fewer per row). | New keyframe size. | `view`, `from`, `to` |
 | `browsing.inter_video.inspection.close_up.shrink_keyframes` | yes | Keyframes in the grid are made smaller (more per row). | New keyframe size. | `view`, `from`, `to` |
-| `browsing.inter_video.arrangement.group_by` | yes | The grouping mode changes (e.g. by rank, by video, by date). | New grouping mode. | `from`, `to`, `queryId` |
-| `browsing.inter_video.arrangement.sort` | yes | The ordering of the result set changes. | New sort mode. | `from`, `to`, `queryId` |
+| `browsing.inter_video.arrangement.group_by` | yes | The grouping mode changes (e.g. by rank, by video, by date, by a metadata field such as dive site or dive session). | New grouping mode (the value configured in the dataset's runtime profile, e.g. byrank, byvideo, bydivesite). | `from`, `to`, `queryId` |
+| `browsing.inter_video.arrangement.sort` | yes | The ordering of the result set changes. | New sort mode: relevance \| time_asc \| time_desc \| id. | `from`, `to`, `queryId` |
 | `browsing.inter_video.load_video_summary` | yes | The keyframes of a video, or of all videos in the same hour/day, are shown in the summary view (attribute: scope = video \| hour \| day). Covers opening the summary and changing its scope. | Video (or, for image collections, group) whose summary is loaded. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `group`, `scope`, `origin` |
 | `browsing.inter_video.pinning.pin_image` | yes | A keyframe is added to the pinned images. | frame_id of the pinned keyframe. | `queryId`, `displayId`, `item`, `frame_id`, `frame_t`, `rank`, `position`, `origin` |
 | `browsing.inter_video.pinning.unpin_image` | yes | A pinned keyframe is removed, or all pinned images are cleared (attribute: all). | frame_id of the unpinned keyframe (empty when all). | `item`, `frame_id`, `frame_t`, `all` |

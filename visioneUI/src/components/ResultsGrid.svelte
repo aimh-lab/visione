@@ -7,6 +7,7 @@
   import SubmitBadge from "./SubmitBadge.svelte";
   import { visioneAPI } from "../services/api.js";
   import { uiStore } from "../stores/uiStore.js";
+  import { submittedVideoIds } from "../stores/sessionStore.js";
   import VideoOverlay from "./VideoOverlay.svelte";
   import { resolveGroupByConfig, isVideoLikeGroupBy, isVideoLikeGroupByMetadata } from "$lib/groupByConfig.js";
   import { formatGroupDateLabel, formatGroupHourLabel, formatImageDisplayTitle, formatVideoGroupLabel } from "$lib/titleFormatting.js";
@@ -697,6 +698,13 @@
   const handleSubmit = (item, e) => { e.stopPropagation(); dispatch("submit", { index: getIndex(item), img: item }); };
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
   $: allowFrameSubmit = showSubmitUI;
+  // Frame non sottomesso ma di un video di cui è già stato sottomesso un altro frame
+  // Riga (by video) di un video di cui è già stato sottomesso almeno un frame
+  $: isSubmittedVideoRow = (row, rowInfo) =>
+    allowFrameSubmit && !isQaChallenge && rowInfo?.type === 'grouped' && isVideoLikeGroupBy(activeGroupBy)
+    && Array.isArray(row) && row.length > 0 && $submittedVideoIds.has(getVideoId(row[0]));
+  $: isVideoAlreadySubmitted = (item) =>
+    allowFrameSubmit && !isQaChallenge && !item?.submitted && $submittedVideoIds.has(getVideoId(item));
 
   function handleFrameDragStart(event, item) {
     if (!event.dataTransfer) return;
@@ -996,10 +1004,13 @@
     return null; // No header for byrank
   }
 
-  function getVideoRowShellClass(rowInfo, rowIndex) {
+  function getVideoRowShellClass(rowInfo, rowIndex, videoSubmitted = false) {
     if (rowInfo?.type !== 'grouped') return '';
 
-    const palette = 'bg-white border-slate-300/70 shadow-none';
+    // Video già sottomesso: sfondo grigio per tema (vedi .ui-video-row-submitted in app.css)
+    const palette = videoSubmitted
+      ? 'ui-video-row-submitted shadow-none'
+      : 'bg-white border-slate-300/70 shadow-none';
 
     const radius = rowInfo.isVideoGroupStart && rowInfo.isVideoGroupEnd
       ? 'rounded-xl'
@@ -1453,7 +1464,7 @@
       
       <!-- Frames grid -->
       <div
-        class="flex flex-wrap w-full p-2.5 {shouldJustifyRow(row, rowInfo) ? 'justify-between' : ''} {getVideoRowShellClass(rowInfo, rowIndex)} {rowInfo?.type === 'grouped' ? (videoBadgeOrientation === 'vertical' ? 'pt-2 pb-2 pl-8 pr-2' : 'pt-8 pb-2 px-2') : ''}"
+        class="flex flex-wrap w-full p-2.5 {shouldJustifyRow(row, rowInfo) ? 'justify-between' : ''} {getVideoRowShellClass(rowInfo, rowIndex, isSubmittedVideoRow(row, rowInfo))} {rowInfo?.type === 'grouped' ? (videoBadgeOrientation === 'vertical' ? 'pt-2 pb-2 pl-8 pr-2' : 'pt-8 pb-2 px-2') : ''}"
         style={`gap: ${rowInfo?.type === 'grouped' ? '12px' : 'var(--grid-gap, 16px)'};`}
       >
         {#if rowInfo?.type === 'grouped' && videoBadgeOrientation === 'horizontal' && rowInfo?.continuesFromPreviousRow}
@@ -1735,8 +1746,8 @@
                   <div
                     role="button"
                     tabindex="0"
-                    class="absolute top-2 right-2 z-40 p-2 bg-green-600/80 hover:bg-green-600 backdrop-blur-sm rounded-lg transition-all shadow-lg cursor-pointer"
-                    title={isQaChallenge ? 'Submit answer' : 'Submit'}
+                    class="absolute top-2 right-2 z-40 p-2 {isVideoAlreadySubmitted(item) ? 'bg-amber-600/85 hover:bg-amber-600' : 'bg-green-600/80 hover:bg-green-600'} backdrop-blur-sm rounded-lg transition-all shadow-lg cursor-pointer"
+                    title={isQaChallenge ? 'Submit answer' : (isVideoAlreadySubmitted(item) ? 'Submit (a frame of this video was already submitted)' : 'Submit')}
                     aria-label={isQaChallenge ? 'Submit answer' : 'Submit frame'}
                     data-tour="kf-submit"
                     on:click={(e) => handleSubmit(item, e)}
@@ -1750,7 +1761,11 @@
               </div>
 
               {#if allowFrameSubmit}
-                <SubmitBadge submitted={!!item.submitted} verdict={item?.submissionVerdict} />
+                {#if isVideoAlreadySubmitted(item)}
+                  <SubmitBadge submitted variant="video" label="Video submitted" />
+                {:else}
+                  <SubmitBadge submitted={!!item.submitted} verdict={item?.submissionVerdict} />
+                {/if}
               {/if}
 
               {#if _tcLabels.get(getId(item))}
@@ -1787,7 +1802,7 @@
                   loading={eagerVersion >= 0 && isEager(item) ? "eager" : "lazy"}
                   decoding="async"
                   fetchpriority={eagerVersion >= 0 && isEager(item) ? "high" : "auto"}
-                  class="block"
+                  class="block {isVideoAlreadySubmitted(item) ? 'ui-video-already-submitted' : ''}"
                   style="height: 100%; width: auto; object-fit: contain;"
                 />
               {:else}

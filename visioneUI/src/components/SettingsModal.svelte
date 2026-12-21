@@ -533,7 +533,7 @@
                   save();
                 }}
               >
-                <option value="default">Default</option>
+                <option value="default">Dark sidebar</option>
                 <option value="dark">Dark</option>
                 <option value="light">Light</option>
               </select>

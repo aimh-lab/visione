@@ -12,6 +12,8 @@
   export let submitOnEnter = false;
   export let autoFocusFirstTextInput = false;
   export let presentation = 'modal'; // modal | dropdown
+  export let layer = 'dialog'; // dialog | prompt (prompt stays above every modal)
+  export let blurBackdrop = true;
   /** @type {{ left: number; right: number; top: number; bottom: number; width: number; height: number } | null} */
   export let anchorRect = null;
   
@@ -737,13 +739,13 @@
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <div
     use:maybeFocusTrap
-    class={`fixed inset-0 z-[var(--z-dialog-overlay)] ${presentation === 'modal' ? 'flex items-center justify-center p-4' : 'pointer-events-none'}`}
+    class={`fixed inset-0 ${layer === 'prompt' ? 'z-[var(--z-prompt-overlay)]' : 'z-[var(--z-dialog-overlay)]'} ${presentation === 'modal' ? 'flex items-center justify-center p-4' : 'pointer-events-none'}`}
   >
     <!-- Backdrop -->
     {#if presentation === 'modal'}
       <button
         type="button"
-        class="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        class="absolute inset-0 bg-black/50 {blurBackdrop ? 'backdrop-blur-sm' : ''}"
         on:click={close}
         aria-label="Close modal"
       ></button>
@@ -754,7 +756,7 @@
       bind:this={contentEl}
       data-tour-part="step-filters"
       style={presentation === 'dropdown' ? dropdownStyle : ''}
-      class={`ui-input-modal z-[var(--z-dialog-content)] bg-gray-900 rounded-xl shadow-2xl border border-gray-700 pointer-events-auto ${presentation === 'modal' ? 'relative w-full max-w-md' : ''}`}
+      class={`ui-input-modal ${layer === 'prompt' ? 'z-[var(--z-prompt-content)]' : 'z-[var(--z-dialog-content)]'} bg-gray-900 rounded-xl shadow-2xl border border-gray-700 pointer-events-auto ${presentation === 'modal' ? 'relative w-full max-w-md' : ''}`}
     >
       <!-- Header -->
       <div class={`ui-input-modal-header flex items-center justify-between border-b border-gray-700 bg-gradient-to-b from-gray-800 to-gray-900 ${isCompactDropdown ? 'px-4 py-2.5' : 'px-6 py-4'}`}>

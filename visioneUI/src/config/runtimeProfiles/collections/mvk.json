@@ -12,9 +12,29 @@
       {
         "value": "byvideo",
         "label": "By Video"
+      },
+      {
+        "value": "bydivesession",
+        "label": "By Dive Session",
+        "description": "Group results by dive session",
+        "metadata": "dive_session",
+        "groupOrder": "alphanumeric",
+        "limitPerGroup": true
+      },
+      {
+        "value": "bydivesite",
+        "label": "By Dive Site",
+        "description": "Group results by dive site",
+        "metadata": "dive_site",
+        "groupOrder": "alphanumeric",
+        "limitPerGroup": true
       }
     ]
   },
+  "sortModes": [
+    "relevance",
+    "id"
+  ],
   "settingsDefaults": {
     "temporalWindowSeconds": 60
   },

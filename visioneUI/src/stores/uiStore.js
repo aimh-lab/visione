@@ -419,7 +419,7 @@ function createUIStore() {
 
     setSortMode(sortMode) {
       const raw = String(sortMode || '').trim().toLowerCase();
-      const safe = raw === 'time' ? 'time_asc' : (['time_asc', 'time_desc'].includes(raw) ? raw : 'relevance');
+      const safe = raw === 'time' ? 'time_asc' : (['time_asc', 'time_desc', 'id'].includes(raw) ? raw : 'relevance');
       if (raw && raw !== 'time' && safe === 'relevance' && raw !== 'relevance') {
         warnFallback('uiStore.setSortMode', `Unrecognized sortMode "${sortMode}", using "relevance".`, { sortMode });
       }

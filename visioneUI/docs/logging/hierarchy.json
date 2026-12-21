@@ -734,7 +734,8 @@
             "position",
             "t",
             "origin",
-            "challengeType"
+            "challengeType",
+            "videoAlreadySubmitted"
           ],
           "logged": true
         },
@@ -806,7 +807,7 @@
                 {
                   "key": "move_selection",
                   "label": "Move Selection",
-                  "description": "The keyboard selection moves across the grid without opening the image viewer.",
+                  "description": "The keyboard selection moves across the grid without opening the image viewer (attribute: moveBy = frame | row | group).",
                   "ui": "Keybindings arrow keys (no modal open)",
                   "equivalent": "-",
                   "value": "frame_id of the newly selected keyframe.",
@@ -818,7 +819,8 @@
                     "frame_t",
                     "rank",
                     "position",
-                    "direction"
+                    "direction",
+                    "moveBy"
                   ],
                   "logged": true
                 },
@@ -849,7 +851,7 @@
                     {
                       "key": "navigate",
                       "label": "Navigate Image Viewer",
-                      "description": "The image viewer moves to the previous/next result.",
+                      "description": "The image viewer moves to the previous/next result, or to the first keyframe of the previous/next row or group (attribute: moveBy).",
                       "ui": "+page.navigateImage, Keybindings arrows (modal open)",
                       "equivalent": "-",
                       "value": "frame_id of the keyframe now shown.",
@@ -862,7 +864,8 @@
                         "rank",
                         "position",
                         "from",
-                        "direction"
+                        "direction",
+                        "moveBy"
                       ],
                       "logged": true
                     },
@@ -927,10 +930,10 @@
                 {
                   "key": "group_by",
                   "label": "Change Grouping",
-                  "description": "The grouping mode changes (e.g. by rank, by video, by date).",
-                  "ui": "AdaptiveTabLayout.setMode / MainToolbar -> uiStore.setViewMode",
+                  "description": "The grouping mode changes (e.g. by rank, by video, by date, by a metadata field such as dive site or dive session).",
+                  "ui": "AdaptiveTabLayout.setMode / MainToolbar -> +page.changeViewMode -> uiStore.setViewMode",
                   "equivalent": "PraK: Unique Frames / On Line",
-                  "value": "New grouping mode.",
+                  "value": "New grouping mode (the value configured in the dataset's runtime profile, e.g. byrank, byvideo, bydivesite).",
                   "fields": [
                     "from",
                     "to",
@@ -942,9 +945,9 @@
                   "key": "sort",
                   "label": "Change Sorting",
                   "description": "The ordering of the result set changes.",
-                  "ui": "AdaptiveTabLayout.setSortMode / MainToolbar -> uiStore.setSortMode",
+                  "ui": "AdaptiveTabLayout.setSortMode / MainToolbar -> +page.changeSortMode -> uiStore.setSortMode",
                   "equivalent": "PraK: Sorting",
-                  "value": "New sort mode.",
+                  "value": "New sort mode: relevance | time_asc | time_desc | id.",
                   "fields": [
                     "from",
                     "to",
@@ -1676,6 +1679,10 @@
       "type": "string",
       "description": "back | forward | previous | next | unknown."
     },
+    "moveBy": {
+      "type": "string",
+      "description": "What a keyboard move skipped over: frame (previous/next keyframe in display order) | row (first keyframe of the previous/next row) | group (first keyframe of the previous/next video or metadata group, e.g. dive site)."
+    },
     "all": {
       "type": "boolean",
       "description": "True when the action applied to all items at once."
@@ -1707,6 +1714,10 @@
     "url": {
       "type": "string",
       "description": "URL of an external image, or of the API service of the new collection (change_collection)."
+    },
+    "videoAlreadySubmitted": {
+      "type": "number",
+      "description": "Frames of the same video already submitted in this session when another one is submitted (absent when none). In AVS the user confirmed a warning before sending."
     }
   },
   "system": [
