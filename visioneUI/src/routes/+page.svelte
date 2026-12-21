@@ -25,6 +25,7 @@
 
   import SettingsModal from "../components/SettingsModal.svelte";
   import InputModal from "../components/InputModal.svelte";
+  import { MODAL_SIZE_STEP } from '../lib/modalResize.js';
   import Keybindings from "../components/Keybindings.svelte";
   import { visioneAPI } from '../services/api.js';
   import { transformSearchResults, transformVideoKeyframes } from '../services/transformers.js';
@@ -425,6 +426,21 @@
     }
   }
   $: { void $uiStore.relevanceFeedbackModel; void availableModels; visioneAPI.defaultRelevanceFeedbackModel = resolveRelevanceFeedbackModel(); }
+  $: visioneAPI.setPreferredVideoQuality($uiStore.videoQuality);
+  // Read the renditions when Settings opens: only dataserver-served videos have them.
+  $: if (isSettingsOpen) refreshVideoQualityOptions(runtimeProfile);
+  async function refreshVideoQualityOptions(profile) {
+    const fromDataserver = String(profile?.videoPlayer?.urlSource || '').trim().toLowerCase() === 'dataserver';
+    if (!fromDataserver || profile?.media?.hasVideos === false) {
+      videoQualityOptions = [];
+      return;
+    }
+    try {
+      videoQualityOptions = await visioneAPI.getVideoQualityOptions();
+    } catch {
+      videoQualityOptions = [];
+    }
+  }
   // Fixed per collection (runtime profile), not a user setting.
   $: visioneAPI.modelFusionK = Number(runtimeProfile?.search?.modelFusionK) || null;
   // The API service (dataset) this page works with, fixed at load: switching
@@ -481,6 +497,8 @@
   // Query UI
   let textareas = [{ value: "", enabled: true, textModel: DEFAULT_TEXT_MODEL, imageModel: DEFAULT_IMAGE_MODEL }];
   let availableModels = [];
+  // Video renditions of the active collection (dataserver /discovery), for Settings.
+  let videoQualityOptions = [];
   let textareaImages = {};
   $: rfPositive = $sessionStore.rfPositive;
   $: rfNegative = $sessionStore.rfNegative;
@@ -1071,6 +1089,7 @@
         defaultTextModel: ui?.defaultTextModel,
         defaultImageModel: ui?.defaultImageModel,
         relevanceFeedbackModel: ui?.relevanceFeedbackModel,
+        videoQuality: ui?.videoQuality,
         videoPlayerModalMode: ui?.videoPlayerModalMode,
         logResultsLimit,
         collection: loadedApiService.name,
@@ -2006,8 +2025,10 @@
     const step = Number(delta) || 0;
     if (!step) return false;
 
+    // Modals grow in bigger steps than the result thumbnails.
+    const modalStep = Math.sign(step) * MODAL_SIZE_STEP;
     if (isSlideshowOpen || isVideoPlayerOpen) {
-      adjustSlideshowModalScale(step);
+      adjustSlideshowModalScale(modalStep);
       return true;
     }
 
@@ -2016,7 +2037,7 @@
     }
 
     if ($searchModal.isOpen || pinnedImageModalOpen) {
-      adjustImageModalScale(step);
+      adjustImageModalScale(modalStep);
       return true;
     }
 
@@ -3314,6 +3335,8 @@ function handleViewSubmitted() {
   defaultTextModel={$uiStore.defaultTextModel}
   defaultImageModel={$uiStore.defaultImageModel}
   relevanceFeedbackModel={$uiStore.relevanceFeedbackModel}
+  videoQuality={$uiStore.videoQuality}
+  {videoQualityOptions}
   {availableModels}
   on:close={() => (isSettingsOpen = false)}
   on:save={applySettings}

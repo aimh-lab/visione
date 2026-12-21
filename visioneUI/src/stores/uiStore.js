@@ -275,6 +275,7 @@ function createUIStore() {
         defaultTextModel: String(s.defaultTextModel || '').trim() || u.defaultTextModel,
         defaultImageModel: String(s.defaultImageModel || '').trim() || u.defaultImageModel,
         relevanceFeedbackModel: String(s.relevanceFeedbackModel ?? u.relevanceFeedbackModel ?? '').trim(),
+        videoQuality: String(s.videoQuality ?? u.videoQuality ?? '').trim(),
         runtimeSettingsDefaultsVersion: String(s.runtimeSettingsDefaultsVersion || '').trim()
       }));
     },
@@ -402,6 +403,7 @@ function createUIStore() {
         defaultTextModel: DEFAULT.defaultTextModel,
         defaultImageModel: DEFAULT.defaultImageModel,
         relevanceFeedbackModel: DEFAULT.relevanceFeedbackModel,
+        videoQuality: DEFAULT.videoQuality,
         runtimeSettingsDefaultsVersion: DEFAULT.runtimeSettingsDefaultsVersion
       });
     },
@@ -646,6 +648,7 @@ function createUIStore() {
           defaultImageModel: safeDefaultImageModel,
           // '' means "not chosen yet", so only a missing field keeps the current value.
           relevanceFeedbackModel: patch.relevanceFeedbackModel == null ? u.relevanceFeedbackModel : String(patch.relevanceFeedbackModel).trim(),
+          videoQuality: patch.videoQuality == null ? u.videoQuality : String(patch.videoQuality).trim(),
           runtimeSettingsDefaultsVersion: u.runtimeSettingsDefaultsVersion
         };
 
@@ -694,6 +697,7 @@ function createUIStore() {
           defaultTextModel: nextState.defaultTextModel,
           defaultImageModel: nextState.defaultImageModel,
           relevanceFeedbackModel: nextState.relevanceFeedbackModel,
+          videoQuality: nextState.videoQuality,
           runtimeSettingsDefaultsVersion: nextState.runtimeSettingsDefaultsVersion
         });
       }

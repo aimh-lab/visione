@@ -167,3 +167,39 @@ describe('model fusion k', () => {
     expect(payload.query.k).toBe(500);
   });
 });
+
+describe('video quality', () => {
+  async function makeApi() {
+    const { VisioneAPI } = await import('./api.js');
+    const api = new VisioneAPI();
+    api.dataserverHost = 'https://ds.example';
+    api.activeCollectionName = 'v3c';
+    api.dataserverDiscoveryCache = { v3c: ['image', 'image/tiny', 'video', 'video/medium', 'video/tiny'] };
+    return api;
+  }
+
+  it('lists the video renditions in /discovery order', async () => {
+    const api = await makeApi();
+    expect(await api.getVideoQualityOptions()).toEqual(['video', 'video/medium', 'video/tiny']);
+  });
+
+  it('uses the first video type when no quality is chosen', async () => {
+    const api = await makeApi();
+    expect(await api.getPlayableVideoUrl('04567', { urlSource: 'dataserver' }))
+      .toBe('https://ds.example/v3c/04567/video');
+  });
+
+  it('uses the chosen quality, keeping the slash in the path', async () => {
+    const api = await makeApi();
+    api.setPreferredVideoQuality('video/medium');
+    expect(await api.getPlayableVideoUrl('04567_12', { urlSource: 'dataserver' }))
+      .toBe('https://ds.example/v3c/04567_12/video/medium');
+  });
+
+  it('falls back to the first video type when the chosen one is not declared', async () => {
+    const api = await makeApi();
+    api.setPreferredVideoQuality('video/huge');
+    expect(await api.getPlayableVideoUrl('04567', { urlSource: 'dataserver' }))
+      .toBe('https://ds.example/v3c/04567/video');
+  });
+});

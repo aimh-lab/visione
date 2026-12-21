@@ -59,6 +59,9 @@
   export let defaultTextModel = D.defaultTextModel;
   export let defaultImageModel = D.defaultImageModel;
   export let relevanceFeedbackModel = D.relevanceFeedbackModel;
+  export let videoQuality = D.videoQuality;
+  // Video types declared by the dataserver /discovery, e.g. ["video", "video/medium"].
+  export let videoQualityOptions = [];
   export let availableModels = [];
   export let videoBadgeOrientation = D.videoBadgeOrientation;
 
@@ -88,6 +91,21 @@
   $: effectiveRelevanceFeedbackModel = relevanceFeedbackModelOptions.includes(String(local.relevanceFeedbackModel || '').trim())
     ? String(local.relevanceFeedbackModel).trim()
     : (relevanceFeedbackModelOptions[0] || '');
+
+  // Until the user picks one, the first video type of the /discovery list is used.
+  $: safeVideoQualityOptions = (Array.isArray(videoQualityOptions) ? videoQualityOptions : [])
+    .map((q) => String(q || '').trim())
+    .filter(Boolean);
+  $: effectiveVideoQuality = safeVideoQualityOptions.includes(String(local.videoQuality || '').trim())
+    ? String(local.videoQuality).trim()
+    : (safeVideoQualityOptions[0] || '');
+
+  // "video" -> "Original", "video/medium" -> "Medium".
+  function formatVideoQualityLabel(type) {
+    const quality = String(type || '').split('/').slice(1).join('/');
+    if (!quality) return 'Original';
+    return quality.charAt(0).toUpperCase() + quality.slice(1);
+  }
 
   $: textModelOptions = discoveredTextModels.length > 0
     ? discoveredTextModels
@@ -143,7 +161,8 @@
       modelSelectionPerStepEnabled,
       defaultTextModel,
       defaultImageModel,
-      relevanceFeedbackModel
+      relevanceFeedbackModel,
+      videoQuality
     };
   }
 
@@ -342,7 +361,8 @@
       modelSelectionPerStepEnabled: !!local.modelSelectionPerStepEnabled,
       defaultTextModel: safeDefaultTextModel,
       defaultImageModel: safeDefaultImageModel,
-      relevanceFeedbackModel: String(local.relevanceFeedbackModel || '').trim()
+      relevanceFeedbackModel: String(local.relevanceFeedbackModel || '').trim(),
+      videoQuality: String(local.videoQuality || '').trim()
     };
 
     pendingSettings = newSettings;
@@ -737,6 +757,25 @@
                 <option value="slideshow">Force slideshow</option>
               </select>
             </div>
+
+            {#if safeVideoQualityOptions.length > 0}
+              <div class="flex items-center justify-between py-2">
+                <label for="settings-video-quality" class="ui-settings-label text-sm font-medium text-gray-700">Video quality</label>
+                <select
+                  id="settings-video-quality"
+                  class="ui-settings-input ui-settings-select w-44 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white text-gray-900"
+                  value={effectiveVideoQuality}
+                  on:change={(e) => { local.videoQuality = e.currentTarget.value; save(); }}
+                >
+                  {#each safeVideoQualityOptions as q}
+                    <option value={q}>{formatVideoQualityLabel(q)}</option>
+                  {/each}
+                </select>
+              </div>
+              <p class="ui-settings-hint -mt-1 mb-1 text-[11px] text-gray-500">
+                Rendition served by the dataserver for the video player and previews. Applies to the next video opened.
+              </p>
+            {/if}
 
             <div class="flex items-center justify-between py-2">
               <label for="settings-image-modal-scale" class="ui-settings-label text-sm font-medium text-gray-700">Image preview size (px)</label>

@@ -63,6 +63,13 @@ function resolveElementTypeAlias(requestedType, availableTypes) {
   return aliases.find((alias) => list.includes(alias)) || null;
 }
 
+// A /discovery element type that serves a video: "video"/"videos", or one of
+// its renditions "video/<quality>".
+function isVideoElementType(type) {
+  const base = String(type || '').trim().toLowerCase().split('/')[0];
+  return ELEMENT_TYPE_CANONICAL[base] === 'video';
+}
+
 // src/services/api.js
 export class VisioneAPI {
   constructor(baseUrl = VISIONE_SERVICES_URL, videosBase = VISIONE_VIDEOS_URL, searchUrl = VISIONE_SEARCH_URL) {
@@ -109,6 +116,10 @@ export class VisioneAPI {
     // dataset's real column names once available (see #isKnownMetadataField below).
     this.knownMetadataFields = new Set();
     this.supportsVideos = true;
+    // Video rendition chosen in Settings: a /discovery type such as "video" or
+    // "video/medium". Empty, or not declared by the active collection, means the
+    // first video type of the /discovery list.
+    this.preferredVideoQuality = '';
     this.elementUrlCache = new Map();
     this.elementUrlInFlight = new Map();
     this.elementUrlCacheMax = API_CONFIG.ELEMENT_URL_CACHE_MAX;
@@ -309,8 +320,7 @@ export class VisioneAPI {
   // the real error instead of surfacing it.
   async getPlayableVideoUrl(videoId, { urlSource, quality = 'medium' } = {}) {
     if (String(urlSource || '').trim().toLowerCase() === 'dataserver') {
-      const row = await this.getElementUrl(videoId, ['video']);
-      const url = String(row?.video || row?.videos || '').trim();
+      const url = String(await this.#buildPreferredVideoUrl(videoId) || '').trim();
       if (!url) {
         // Throw rather than return null: a caller that doesn't check for null
         // (e.g. handing this straight to a <video src>) would otherwise render
@@ -325,6 +335,34 @@ export class VisioneAPI {
       return url;
     }
     return this.getVideoUrl(videoId, quality);
+  }
+
+  setPreferredVideoQuality(quality = '') {
+    this.preferredVideoQuality = String(quality || '').trim();
+  }
+
+  /**
+   * Video renditions the dataserver declares for the active collection, in
+   * /discovery order: "video" (or "videos") plus one "video/<quality>" entry per
+   * pre-built rendition, e.g. ["video", "video/medium", "video/tiny"].
+   * @returns {Promise<string[]>}
+   */
+  async getVideoQualityOptions() {
+    const { availableTypes } = await this.#getDataserverCollectionAndTypes();
+    return availableTypes.filter((type) => isVideoElementType(type));
+  }
+
+  async #buildPreferredVideoUrl(videoId) {
+    const safeId = String(videoId || '').trim();
+    if (!safeId) return null;
+    const { collectionName, availableTypes } = await this.#getDataserverCollectionAndTypes();
+    const videoTypes = availableTypes.filter((type) => isVideoElementType(type));
+    const preferred = this.preferredVideoQuality;
+    const selectedType = videoTypes.includes(preferred) ? preferred : videoTypes[0];
+    if (!selectedType) return null;
+    const dataserverBaseUrl = await this.#resolveDataserverBaseUrl();
+    const typePath = selectedType.split('/').map((part) => encodeURIComponent(part)).join('/');
+    return `${dataserverBaseUrl}/${encodeURIComponent(collectionName)}/${encodeURIComponent(safeId)}/${typePath}`;
   }
 
   setSupportsVideos(enabled) {

@@ -177,3 +177,6 @@ export function resizableModal(node, options = {}) {
     }
   };
 }
+
+// Step (px of height) of the −/+ size buttons and shortcuts of the modals.
+export const MODAL_SIZE_STEP = 50;

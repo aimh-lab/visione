@@ -61,5 +61,7 @@ export const APP_SETTINGS_DEFAULTS = {
   defaultImageModel: DEFAULT_IMAGE_MODEL,
   // Relevance feedback model; '' until the user picks one (the first discovered model is used).
   relevanceFeedbackModel: '',
+  // Video rendition from the dataserver /discovery (e.g. "video/medium"); '' = first of the list.
+  videoQuality: '',
   runtimeSettingsDefaultsVersion: ''
 };

@@ -8,7 +8,7 @@
   import { resolveVideoId } from "$lib/videoIdentity.js";
   import { DEFAULT_DRES_CHALLENGE_TYPE } from "../config/dresConfig.js";
   import { createModalFullscreen } from "$lib/modalFullscreen.js";
-  import { resizableModal, loadModalSize, saveModalSize, clampModalSize } from "$lib/modalResize.js";
+  import { resizableModal, loadModalSize, saveModalSize, clampModalSize, MODAL_SIZE_STEP } from "$lib/modalResize.js";
   
   export let isOpen = false;
   export let image = null;
@@ -25,8 +25,8 @@
   const close = () => dispatch("close");
   const prev = () => dispatch("prev");
   const next = () => dispatch("next");
-  const zoomIn = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(10); dispatch("adjustScale", { delta: 10 }); };
-  const zoomOut = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(-10); dispatch("adjustScale", { delta: -10 }); };
+  const zoomIn = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(MODAL_SIZE_STEP); dispatch("adjustScale", { delta: MODAL_SIZE_STEP }); };
+  const zoomOut = (e) => { e?.stopPropagation(); if (customSize) return resizeCustomBy(-MODAL_SIZE_STEP); dispatch("adjustScale", { delta: -MODAL_SIZE_STEP }); };
 
   // Dimensione scelta trascinando i bordi: ricordata solo per questo modal (chiave "image").
   // Finché non c'è, vale la dimensione da settings (imageModalScale, −/+).

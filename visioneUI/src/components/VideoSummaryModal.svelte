@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import { resizableModal, loadModalSize, saveModalSize } from "$lib/modalResize.js";
+  import { resizableModal, loadModalSize, saveModalSize, MODAL_SIZE_STEP } from "$lib/modalResize.js";
   import { focusTrap } from "../utils/ui";
   import ResultsGrid from "./ResultsGrid.svelte";
   import { eventLogger, logEvent } from "../services/logging/eventLogger.js";
@@ -218,7 +218,7 @@
       event.stopPropagation();
       const delta = isIncreaseKey(event) ? 10 : -10;
       if (summaryImageModalOpen) {
-        onAdjustImageModalScale(delta);
+        onAdjustImageModalScale(Math.sign(delta) * MODAL_SIZE_STEP);
       } else {
         onAdjustContextKeyframeSize(delta);
       }
