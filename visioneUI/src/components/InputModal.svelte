@@ -14,6 +14,62 @@
   export let presentation = 'modal'; // modal | dropdown
   export let layer = 'dialog'; // dialog | prompt (prompt stays above every modal)
   export let blurBackdrop = true;
+  export let backdropClass = 'bg-black/50'; // dimming colour of the modal backdrop
+  export let movable = false; // modal only: drag the header to move the window
+
+  // Offset from the centred position. Kept across open/close so the window
+  // reopens where the user left it (until the page reloads).
+  let moveOffset = { x: 0, y: 0 };
+  let moveDrag = null;
+  const MOVE_MIN_VISIBLE = 80;
+
+  $: moveStyle = presentation === 'modal' && movable && (moveOffset.x || moveOffset.y)
+    ? `transform: translate(${moveOffset.x}px, ${moveOffset.y}px);`
+    : '';
+
+  function handleMoveStart(event) {
+    if (!movable || presentation !== 'modal' || event.button !== 0 || !contentEl) return;
+    if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a')) return;
+    const rect = contentEl.getBoundingClientRect();
+    moveDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: { ...moveOffset },
+      baseLeft: rect.left - moveOffset.x,
+      baseTop: rect.top - moveOffset.y,
+      width: rect.width,
+      height: rect.height
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }
+
+  function handleMoveDrag(event) {
+    if (!moveDrag || event.pointerId !== moveDrag.pointerId) return;
+    const viewportW = window.innerWidth || 1024;
+    const viewportH = window.innerHeight || 768;
+    let x = moveDrag.origin.x + event.clientX - moveDrag.startX;
+    let y = moveDrag.origin.y + event.clientY - moveDrag.startY;
+    // Keep the header reachable: at least part of the window stays on screen.
+    const minX = MOVE_MIN_VISIBLE - moveDrag.baseLeft - moveDrag.width;
+    const maxX = viewportW - MOVE_MIN_VISIBLE - moveDrag.baseLeft;
+    const minY = -moveDrag.baseTop;
+    const maxY = viewportH - 48 - moveDrag.baseTop;
+    x = Math.min(maxX, Math.max(minX, x));
+    y = Math.min(maxY, Math.max(minY, y));
+    moveOffset = { x, y };
+  }
+
+  function handleMoveEnd(event) {
+    if (!moveDrag || event.pointerId !== moveDrag.pointerId) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    moveDrag = null;
+  }
+
+  function resetMoveOffset() {
+    if (movable) moveOffset = { x: 0, y: 0 };
+  }
   /** @type {{ left: number; right: number; top: number; bottom: number; width: number; height: number } | null} */
   export let anchorRect = null;
   
@@ -745,7 +801,7 @@
     {#if presentation === 'modal'}
       <button
         type="button"
-        class="absolute inset-0 bg-black/50 {blurBackdrop ? 'backdrop-blur-sm' : ''}"
+        class="absolute inset-0 {backdropClass} {blurBackdrop ? 'backdrop-blur-sm' : ''}"
         on:click={close}
         aria-label="Close modal"
       ></button>
@@ -755,11 +811,20 @@
     <div 
       bind:this={contentEl}
       data-tour-part="step-filters"
-      style={presentation === 'dropdown' ? dropdownStyle : ''}
+      style={presentation === 'dropdown' ? dropdownStyle : moveStyle}
       class={`ui-input-modal ${layer === 'prompt' ? 'z-[var(--z-prompt-content)]' : 'z-[var(--z-dialog-content)]'} bg-gray-900 rounded-xl shadow-2xl border border-gray-700 pointer-events-auto ${presentation === 'modal' ? 'relative w-full max-w-md' : ''}`}
     >
       <!-- Header -->
-      <div class={`ui-input-modal-header flex items-center justify-between border-b border-gray-700 bg-gradient-to-b from-gray-800 to-gray-900 ${isCompactDropdown ? 'px-4 py-2.5' : 'px-6 py-4'}`}>
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div
+        class={`ui-input-modal-header flex items-center justify-between border-b border-gray-700 bg-gradient-to-b from-gray-800 to-gray-900 ${isCompactDropdown ? 'px-4 py-2.5' : 'px-6 py-4'} ${movable && presentation === 'modal' ? (moveDrag ? 'cursor-grabbing select-none' : 'cursor-grab select-none') : ''}`}
+        title={movable && presentation === 'modal' ? 'Drag to move · double-click to re-centre' : undefined}
+        on:pointerdown={handleMoveStart}
+        on:pointermove={handleMoveDrag}
+        on:pointerup={handleMoveEnd}
+        on:pointercancel={handleMoveEnd}
+        on:dblclick={resetMoveOffset}
+      >
         <div class="flex items-center space-x-3">
           <!-- Icon -->
           <div class="w-10 h-10 rounded-lg bg-blue-600/20 flex items-center justify-center">

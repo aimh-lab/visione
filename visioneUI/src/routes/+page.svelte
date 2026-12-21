@@ -3078,6 +3078,8 @@ function handleViewSubmitted() {
   isOpen={isQaAnswerModalOpen}
   layer="prompt"
   blurBackdrop={false}
+  movable={true}
+  backdropClass="bg-black/25"
   title="Submit Q&A answer"
   icon="default"
   submitLabel="Submit answer"
