@@ -961,7 +961,7 @@
               "key": "load_video_summary",
               "label": "Load Video Summary",
               "description": "The keyframes of a video, or of all videos in the same hour/day, are shown in the summary view (attribute: scope = video | hour | day). Covers opening the summary and changing its scope.",
-              "ui": "ResultsGrid summary button, ImageModal, keyboard 'v' -> +page.openVideoSummary; VideoSummaryModal.requestScope",
+              "ui": "ResultsGrid summary button, ImageModal, keyboard 'v' -> +page.openVideoSummary; VideoPlayerModal context view button / 'v' -> +page.openVideoSummaryFromPlayer (origin = player; the player is paused and hidden, not closed); VideoSummaryModal.requestScope",
               "equivalent": "PraK: Video Summary; Exquisitor: Load Video Summary (both classify it as Query Submission)",
               "value": "Video (or, for image collections, group) whose summary is loaded.",
               "fields": [

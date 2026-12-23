@@ -300,6 +300,11 @@
 
   // VideoPlayerModal
   let isVideoPlayerOpen = false;
+  // The player is hidden (not closed) while the context view opened from it is shown.
+  let videoPlayerParked = false;
+  $: if (videoPlayerParked && (!isVideoSummaryModalOpen || !isVideoPlayerOpen)) videoPlayerParked = false;
+  // Player on screen and owning the keyboard.
+  $: isVideoPlayerActive = isVideoPlayerOpen && !videoPlayerParked;
   let isSlideshowOpen = false;
   let videoPlayer = {
     url: "",
@@ -2027,7 +2032,7 @@
 
     // Modals grow in bigger steps than the result thumbnails.
     const modalStep = Math.sign(step) * MODAL_SIZE_STEP;
-    if (isSlideshowOpen || isVideoPlayerOpen) {
+    if (isSlideshowOpen || isVideoPlayerActive) {
       adjustSlideshowModalScale(modalStep);
       return true;
     }
@@ -2289,6 +2294,8 @@
     const shouldUseSlideshow = useSlideshowModal();
     const shouldKeepVideoSummaryOpen = options?.closeVideoSummary === false;
 
+    // Opening a video from the context view replaces the parked one.
+    videoPlayerParked = false;
     // Callers outside the summary close it; callers inside it keep it open and the
     // player is stacked above it (dialog layer), preserving the summary's scroll state.
     if (isVideoSummaryModalOpen && !shouldKeepVideoSummaryOpen) {
@@ -2711,6 +2718,15 @@ function handleViewSubmitted() {
     await runSearchImmediate({ textareas: getTextareasForSearch(restoredTextareas) });
   }
 
+  // Context view from the video player: the player is paused (by the modal) and hidden,
+  // so the position the user reached is still there when the context view closes.
+  async function openVideoSummaryFromPlayer(e) {
+    const { videoId, imgId } = e?.detail || {};
+    videoPlayerParked = true;
+    pendingSummaryOrigin = 'player';
+    await openVideoSummary(videoId || videoPlayer.videoId, imgId || null);
+  }
+
   async function openVideoSummary(videoId, highlightImgId = null, scope = 'hour') {
     isVideoSummaryModalOpen = true;
     const normalizedVideoId = String(videoId || '');
@@ -3050,7 +3066,7 @@ function handleViewSubmitted() {
 <!-- Template invariato -->
 <Keybindings
   isModalOpen={$searchModal.isOpen || isVideoSummaryModalOpen || pinnedImageModalOpen}
-  isVideoPlayerOpen={isVideoPlayerOpen || isSlideshowOpen}
+  isVideoPlayerOpen={isVideoPlayerActive || isSlideshowOpen}
   onSwitchTab={() => uiStore.actions.setLayoutTab('View1')}
   onSubmitSelected={() => {
     const item = getSelectedItemForShortcuts();
@@ -3127,6 +3143,7 @@ function handleViewSubmitted() {
 
 <VideoPlayerModal
   isOpen={isVideoPlayerOpen}
+  parked={videoPlayerParked}
   layer={isVideoSummaryModalOpen ? 'dialog' : 'modal'}
   modalScale={$uiStore.slideshowModalScale}
   videoUrl={videoPlayer.url}
@@ -3141,6 +3158,7 @@ function handleViewSubmitted() {
     logPlayerAction(e?.detail || {});
   }}
   on:submitFrame={handleSubmitFrameFromPlayer}
+  on:openVideoSummary={openVideoSummaryFromPlayer}
   on:captureForSimilarity={(e) => {
     isVideoPlayerOpen = false;
     addSimilarityAsSearchStep(e.detail.imgId, {
@@ -3269,7 +3287,7 @@ function handleViewSubmitted() {
   virtualizationEnabled={$uiStore.virtualizationEnabled}
   virtualizationThreshold={$uiStore.virtualizationThreshold}
   justifyResultRows={$uiStore.justifyResultRows}
-  keyboardSuspended={isVideoPlayerOpen}
+  keyboardSuspended={isVideoPlayerActive}
   onClose={() => { isVideoSummaryModalOpen = false; }}
   onPinCurrent={pinCurrentVideoSummary}
   onScopeChange={(scope, imgId, videoId) => openVideoSummary(videoId || activeVideoSummaryContext.videoId || view2VideoId, imgId || view2SelectedImgId, scope)}

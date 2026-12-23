@@ -29,6 +29,9 @@
   export let highlightedKeyframes: HighlightedInput[] = [];
   export let showSubmitUI = false;
   export let challengeType = DEFAULT_DRES_CHALLENGE_TYPE;
+  // Hidden while the context view opened from this player is on screen: the player
+  // stays mounted, so the <video> keeps its position, and reappears when it closes.
+  export let parked = false;
 
   const dispatch = createEventDispatcher();
   let videoEl: HTMLVideoElement | null = null;
@@ -202,7 +205,7 @@
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!isOpen) return;
+    if (!isOpen || parked) return;
 
     if (e.key === "Escape") {
       dispatch("close");
@@ -257,6 +260,12 @@
     if (e.key?.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && startPoint != null) {
       e.preventDefault();
       returnToStart();
+    }
+
+    // Context view of this video (same key as on the results grid)
+    if (e.key?.toLowerCase() === "v" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      openContextView();
     }
 
     // Full screen toggle (YouTube-style)
@@ -646,6 +655,27 @@
     } catch { return ""; }
   }
 
+  // Pause and hand over to the context view; the player is only hidden (see `parked`).
+  function openContextView(event?: Event) {
+    event?.stopPropagation();
+    const time = videoEl?.currentTime || 0;
+    if (videoEl && !videoEl.paused) {
+      videoEl.pause();
+      dispatch('playerAction', { action: 'pause', currentTime: time });
+    }
+    dispatch("openVideoSummary", { videoId, imgId: nearestKeyframe(time)?.imgId || null, currentTime: time });
+  }
+
+  // Back from the context view: give the keyboard back to the timeline.
+  let wasParked = false;
+  $: {
+    if (wasParked && !parked && isOpen && timelineContainer) {
+      const container = timelineContainer;
+      setTimeout(() => container.focus(), 60);
+    }
+    wasParked = parked;
+  }
+
   function nearestKeyframe(time: number) {
     if (keyframes.length === 0) return null;
     return keyframes.reduce((prev, curr) =>
@@ -1019,7 +1049,7 @@
 
 {#if isOpen}
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div use:focusTrap class="ui-video-player-overlay fixed inset-0 {overlayZClass} bg-black/80 flex items-center justify-center">
+  <div use:focusTrap class="ui-video-player-overlay fixed inset-0 {overlayZClass} bg-black/80 flex items-center justify-center" class:hidden={parked} aria-hidden={parked ? "true" : undefined}>
     <button
       type="button"
       class="absolute inset-0"
@@ -1052,6 +1082,26 @@
         </div>
         <!-- Same buttons, order and size as the image modal; dark like the rest of the player. -->
         <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="ui-video-player-header-btn inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors"
+            on:click={openContextView}
+            use:tooltip={{ text: 'Context view (the video is paused and kept here)', shortcut: 'V' }}
+            aria-label="Open context view"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="2.75" y="2.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="9.75" y="2.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="16.75" y="2.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="2.75" y="9.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="16.75" y="9.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="2.75" y="16.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="9.75" y="16.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="16.75" y="16.75" width="4.5" height="4.5" rx="1"/>
+              <rect x="8.6" y="8.6" width="6.8" height="6.8" rx="1.4" opacity="0.6"/>
+            </svg>
+          </button>
+
           <button
             type="button"
             class="ui-video-player-header-btn inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
