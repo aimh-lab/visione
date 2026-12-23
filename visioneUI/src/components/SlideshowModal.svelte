@@ -601,7 +601,9 @@
     : "";
   $: resolvedTitle = String(title || "").trim() || (normalizedVideoId ? `Keyframe Slideshow - ${normalizedVideoId}` : "Keyframe Slideshow");
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
-  $: videoAlreadySubmitted = !isQaChallenge && $submittedVideoIds.has(normalizedVideoId);
+  // The "video already submitted" hints only matter in AVS, where repeat frames of a video are penalized.
+  $: isAvsChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'AVS';
+  $: videoAlreadySubmitted = isAvsChallenge && $submittedVideoIds.has(normalizedVideoId);
   $: allowFrameSubmit = showSubmitUI;
   $: safeModalScale = Math.max(80, Math.round(Number(modalScale) || 160));
   $: shellWidthPx = Math.max(760, Math.round(safeModalScale * 2.0));

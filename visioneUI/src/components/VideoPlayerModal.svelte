@@ -933,11 +933,13 @@
     })
   );
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
+  // The "video already submitted" hints only matter in AVS, where repeat frames of a video are penalized.
+  $: isAvsChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'AVS';
   // videoId/videoUrl passati come argomenti solo per far ricalcolare il valore quando cambiano
   // (deriveVideoId() li legge)
   const isCurrentVideoSubmitted = (ids: Set<string>, _videoId: unknown, _videoUrl: unknown) =>
     ids.has(deriveVideoId());
-  $: videoAlreadySubmitted = !isQaChallenge && isCurrentVideoSubmitted($submittedVideoIds, videoId, videoUrl);
+  $: videoAlreadySubmitted = isAvsChallenge && isCurrentVideoSubmitted($submittedVideoIds, videoId, videoUrl);
   $: allowFrameSubmit = showSubmitUI;
   // Precomputed once per rankMap change instead of inside getRankColor/getRankCategory,
   // which were each recomputing Math.max(...rankMap.values()) — O(n) — on every call,

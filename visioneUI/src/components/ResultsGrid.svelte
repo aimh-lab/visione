@@ -697,14 +697,16 @@
   const handleRFNegative = (item, e) => { e.stopPropagation(); dispatch("rfNegative", { index: getIndex(item), img: item }); };
   const handleSubmit = (item, e) => { e.stopPropagation(); dispatch("submit", { index: getIndex(item), img: item }); };
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
+  // The "video already submitted" hints only matter in AVS, where repeat frames of a video are penalized.
+  $: isAvsChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'AVS';
   $: allowFrameSubmit = showSubmitUI;
   // Frame non sottomesso ma di un video di cui è già stato sottomesso un altro frame
   // Riga (by video) di un video di cui è già stato sottomesso almeno un frame
   $: isSubmittedVideoRow = (row, rowInfo) =>
-    allowFrameSubmit && !isQaChallenge && rowInfo?.type === 'grouped' && isVideoLikeGroupBy(activeGroupBy)
+    allowFrameSubmit && isAvsChallenge && rowInfo?.type === 'grouped' && isVideoLikeGroupBy(activeGroupBy)
     && Array.isArray(row) && row.length > 0 && $submittedVideoIds.has(getVideoId(row[0]));
   $: isVideoAlreadySubmitted = (item) =>
-    allowFrameSubmit && !isQaChallenge && !item?.submitted && $submittedVideoIds.has(getVideoId(item));
+    allowFrameSubmit && isAvsChallenge && !item?.submitted && $submittedVideoIds.has(getVideoId(item));
 
   function handleFrameDragStart(event, item) {
     if (!event.dataTransfer) return;

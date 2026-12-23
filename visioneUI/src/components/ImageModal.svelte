@@ -117,8 +117,10 @@
     ? formatImageDisplayTitle(image, runtimeProfile, showLocalTimeInTitles)
     : "Frame Details";
   $: isQaChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'Q&A';
+  // The "video already submitted" hints only matter in AVS, where repeat frames of a video are penalized.
+  $: isAvsChallenge = String(challengeType ?? 'KIS').toUpperCase() === 'AVS';
   $: allowFrameSubmit = showSubmitUI;
-  $: videoAlreadySubmitted = allowFrameSubmit && !isQaChallenge && !!image && !image.submitted
+  $: videoAlreadySubmitted = allowFrameSubmit && isAvsChallenge && !!image && !image.submitted
     && $submittedVideoIds.has(resolveVideoId(image.imgId, image.videoId).videoId);
   $: safeModalScale = Math.max(80, Math.round(Number(modalScale) || 160));
   // Give the preview column enough width to preserve target height similarly to slideshow sizing.
